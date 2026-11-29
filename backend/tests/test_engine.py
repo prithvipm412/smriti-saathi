@@ -2,17 +2,30 @@ from datetime import timedelta
 
 from app.db import SessionLocal, Base, engine
 from app.clock import virtual_now, set_virtual_now, fmt
-from app.models import Medicine, Dose, DoseStep, Settings, Checkin, Contact, Elder, Alert, Outbox
+from app.models import (
+    Medicine, Dose, DoseStep, Settings, Checkin, CheckinStep, Contact, Elder,
+    Alert, AlertStep, Outbox,
+)
 from app.engine.tick import tick
 from app.engine.ladder import tick_doses
-from app.seed import wipe
+
+# Only the tables this module's engine tests actually touch -- unlike
+# app.seed.wipe(), this must NOT clear FamilyMember/VoiceMessage/etc.,
+# since other test modules share the same on-disk test database within
+# a single pytest run.
+ENGINE_TEST_MODELS = [
+    DoseStep, Dose, CheckinStep, Checkin, AlertStep, Alert, Outbox, Contact, Settings, Medicine,
+]
 
 
 def fresh_session():
     Base.metadata.create_all(bind=engine)
     session = SessionLocal()
-    wipe(session)
-    session.add(Elder(name="Shanti Sharma", address_term="Mummy", language="hi-IN", paused=False, consent_given=True))
+    for model in ENGINE_TEST_MODELS:
+        session.query(model).delete()
+    session.commit()
+    if session.query(Elder).first() is None:
+        session.add(Elder(name="Shanti Sharma", address_term="Mummy", language="hi-IN", paused=False, consent_given=True))
     session.add(Contact(name="Rohan Sharma", relation="beta", phone="+91 90000 00001", role="primary"))
     session.add(Contact(name="Meera Sharma", relation="beti", phone="+91 90000 00002", role="backup"))
     session.add(Settings(
