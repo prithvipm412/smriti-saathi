@@ -3,7 +3,14 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from ..db import get_session
-from ..clock import virtual_now, fmt, set_speed, set_simulate_no_response, get_or_create_clock
+from ..clock import (
+    virtual_now,
+    fmt,
+    set_speed,
+    set_simulate_no_response,
+    consume_simulate_no_response,
+    get_or_create_clock,
+)
 from ..models import Medicine, Dose, Checkin
 from ..engine.ladder import tick_doses, tick_checkins
 from ..events import bus
@@ -70,6 +77,8 @@ def demo_trigger(kind: str, session: Session = Depends(get_session)):
 
     if kind == "no_response":
         set_simulate_no_response(session, True)
+        bus.publish(["elder"], "simulate_no_response", {})
+        consume_simulate_no_response(session)
         log(session, actor="caregiver", action="demo.trigger.no_response", details={})
         return {"ok": True}
 
