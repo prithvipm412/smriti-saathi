@@ -93,6 +93,7 @@ class Alert(Base):
     handled_at = Column(String, nullable=True)
     source_ref_type = Column(String, nullable=True)
     source_ref_id = Column(Integer, nullable=True)
+    latency_ms = Column(Integer, nullable=True)
 
 
 class AlertStep(Base):

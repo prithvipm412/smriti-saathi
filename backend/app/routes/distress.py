@@ -17,7 +17,6 @@ class DistressBody(BaseModel):
 
 @router.post("/api/distress")
 def post_distress(body: DistressBody, session: Session = Depends(get_session)):
-    alert = create_distress_alert(session, body.transcript)
     now = virtual_now(session)
     latency_ms = 0
     if body.uttered_at:
@@ -26,4 +25,5 @@ def post_distress(body: DistressBody, session: Session = Depends(get_session)):
             latency_ms = max(0, int((now - uttered).total_seconds() * 1000))
         except ValueError:
             latency_ms = 0
+    alert = create_distress_alert(session, body.transcript, latency_ms=latency_ms)
     return {"alert_id": alert.id, "latency_ms": latency_ms}
