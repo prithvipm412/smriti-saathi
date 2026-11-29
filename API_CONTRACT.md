@@ -266,3 +266,5 @@ The backend counts connected `role=elder` streams to decide `device_online`.
 
 ## Contract change requests
 (Append notes here if a shape must change. The integration step reconciles them.)
+
+- Backend integration check on `origin/backend` (2026-11-29): `POST /api/demo/trigger/no_response` sets the persisted `simulate_no_response` clock flag, but no backend code consumes that flag and the stream publishes no `simulate_no_response` event. The frontend supports the event in mock mode only; the real no-response demo behavior remains unavailable until the backend consumes the flag and signals the elder stream (or the contract is revised).
