@@ -14,7 +14,7 @@ from .seed import seed_if_empty
 from .routes import (
     health, elder, medicines, settings as settings_routes, contacts, family, today,
     interpret, stream, answers, distress, demo, alerts, audit as audit_routes,
-    system_health, integrations, outbox,
+    system_health, integrations, outbox, insights,
 )
 from .engine.loop import run_forever
 
@@ -61,6 +61,7 @@ app.include_router(audit_routes.router)
 app.include_router(system_health.router)
 app.include_router(integrations.router)
 app.include_router(outbox.router)
+app.include_router(insights.router)
 
 PLACEHOLDER_HTML = """<!doctype html>
 <html><head><meta charset="utf-8"><title>Smriti Saathi</title></head>

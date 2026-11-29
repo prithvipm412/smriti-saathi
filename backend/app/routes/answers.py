@@ -9,6 +9,7 @@ from ..serializers import dose_dict, checkin_dict
 from ..audit import log
 from ..events import bus
 from ..engine.alerts import create_alert
+from ..insights.metrics import upsert_daily_metric
 
 router = APIRouter()
 
@@ -87,5 +88,8 @@ def post_answer(body: AnswerBody, session: Session = Depends(get_session)):
         _apply_dose_answer(session, body.ref_id, body.state)
     elif body.prompt in ("checkin_ate", "checkin_mood", "checkin_help") and body.ref_id is not None:
         _apply_checkin_answer(session, body.ref_id, body.prompt, body.state, body.value)
+
+    if upsert_daily_metric(session, virtual_now(session)):
+        bus.publish(["caregiver"], "insights_update", {})
 
     return {"ok": True, "duplicate": False}
