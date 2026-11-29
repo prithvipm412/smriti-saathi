@@ -11,7 +11,11 @@ from .db import Base, engine, SessionLocal
 from .config import FRONTEND_DIST_CANDIDATES
 from .events import bus
 from .seed import seed_if_empty
-from .routes import health, elder, medicines, settings as settings_routes, contacts, family, today, interpret
+from .routes import (
+    health, elder, medicines, settings as settings_routes, contacts, family, today,
+    interpret, stream, answers, distress, demo,
+)
+from .engine.loop import run_forever
 
 Base.metadata.create_all(bind=engine)
 
@@ -22,7 +26,11 @@ with SessionLocal() as _session:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     bus.set_loop(asyncio.get_event_loop())
-    yield
+    task = asyncio.create_task(run_forever())
+    try:
+        yield
+    finally:
+        task.cancel()
 
 
 app = FastAPI(title="Smriti Saathi", lifespan=lifespan)
@@ -43,6 +51,10 @@ app.include_router(contacts.router)
 app.include_router(family.router)
 app.include_router(today.router)
 app.include_router(interpret.router)
+app.include_router(stream.router)
+app.include_router(answers.router)
+app.include_router(distress.router)
+app.include_router(demo.router)
 
 PLACEHOLDER_HTML = """<!doctype html>
 <html><head><meta charset="utf-8"><title>Smriti Saathi</title></head>
