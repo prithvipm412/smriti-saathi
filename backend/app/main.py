@@ -1,3 +1,4 @@
+import asyncio
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -5,9 +6,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from .db import Base, engine
+from .db import Base, engine, SessionLocal
 from .config import FRONTEND_DIST_CANDIDATES
-from .routes import health
+from .events import bus
+from .seed import seed_if_empty
+from .routes import health, elder, medicines, settings as settings_routes, contacts, family, today
 
 app = FastAPI(title="Smriti Saathi")
 
@@ -21,7 +24,22 @@ app.add_middleware(
 
 Base.metadata.create_all(bind=engine)
 
+with SessionLocal() as _session:
+    seed_if_empty(_session)
+
+
+@app.on_event("startup")
+async def on_startup():
+    bus.set_loop(asyncio.get_event_loop())
+
+
 app.include_router(health.router)
+app.include_router(elder.router)
+app.include_router(medicines.router)
+app.include_router(settings_routes.router)
+app.include_router(contacts.router)
+app.include_router(family.router)
+app.include_router(today.router)
 
 PLACEHOLDER_HTML = """<!doctype html>
 <html><head><meta charset="utf-8"><title>Smriti Saathi</title></head>
