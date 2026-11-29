@@ -1,0 +1,6 @@
+export type DoseStatus='pending'|'reminded'|'confirmed'|'declined'|'unclear'|'missed';
+export type Step={step:string;executed_at:string};
+export type Dose={id:number;medicine_id:number;medicine_name:string;scheduled_at:string;status:DoseStatus;steps:Step[]};
+export type Elder={id:number;name:string;address_term:string;language:'hi-IN'|'en-IN';photo_url:string|null;paused:boolean;consent_given:boolean};
+export type Alert={id:number;kind:'missed_dose'|'declined_dose'|'missed_checkin'|'distress'|'family_question'|'device_offline';severity:'info'|'low'|'medium'|'critical';reason:string;reason_hi:string;status:'open'|'acknowledged'|'handled';created_at:string;ack_at:string|null;handled_at:string|null;steps:Step[];source_ref:{type:'dose'|'checkin'|'utterance'|'device';id:number|null};next_actions:Array<{label:string;action:'call_elder'|'call_backup'|'open_meds'|'send_message'|'mark_handled'}>};
+export type Today={date:string;virtual_now:string;elder:Elder;device_online:boolean;doses:Dose[];checkins:Array<{id:number;slot:'morning'|'evening';scheduled_at:string;status:'pending'|'completed'|'missed';answers:{ate:'yes'|'no'|'unclear'|null;mood:'good'|'okay'|'low'|'unclear'|null;needs_help:'yes'|'no'|'unclear'|null}}> ;repeat_count:number;open_alerts:Alert[]};
