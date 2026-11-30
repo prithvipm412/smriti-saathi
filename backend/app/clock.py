@@ -56,6 +56,17 @@ def set_virtual_now(session: Session, virtual_dt: datetime) -> ClockState:
     return clock
 
 
+def reset_to_real_time(session: Session) -> ClockState:
+    clock = get_or_create_clock(session)
+    now = now_real()
+    clock.speed = 1
+    clock.anchor_real = fmt(now)
+    clock.anchor_virtual = fmt(now)
+    clock.simulate_no_response = False
+    session.commit()
+    return clock
+
+
 def set_simulate_no_response(session: Session, flag: bool) -> ClockState:
     clock = get_or_create_clock(session)
     clock.simulate_no_response = flag

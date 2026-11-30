@@ -10,6 +10,7 @@ from ..clock import (
     set_simulate_no_response,
     consume_simulate_no_response,
     get_or_create_clock,
+    reset_to_real_time,
 )
 from ..models import Medicine, Dose, Checkin
 from ..engine.ladder import tick_doses, tick_checkins
@@ -87,6 +88,7 @@ def demo_trigger(kind: str, session: Session = Depends(get_session)):
 
 @router.post("/api/demo/reseed")
 def demo_reseed(session: Session = Depends(get_session)):
+    reset_to_real_time(session)
     seed(session)
     log(session, actor="caregiver", action="demo.reseed", details={})
     return {"ok": True}
