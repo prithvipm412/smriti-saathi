@@ -54,9 +54,12 @@ def test_distress_overrides_low_confidence():
     assert r["intent"] == "distress"
 
 
-def test_medicine_never_taken_on_low_confidence():
+def test_medicine_taken_accepted_even_on_low_confidence():
+    # A clear YES lexicon match is accepted regardless of ASR confidence
+    # (medicine-taken safety), but the reported confidence still reflects
+    # how little we trust the ASR's own score.
     r = interpret(alt("haan", 0.3), "yes_no")
-    assert r["intent"] == "unclear"
+    assert r["intent"] == "yes"
     assert r["confidence"] < 0.6
 
 
@@ -113,6 +116,74 @@ def test_off_topic():
     r = interpret(alt("TV pe cricket match chal raha hai zor se", 0.9), "yes_no")
     assert r["intent"] == "off_topic"
     assert r["flags"] == []
+
+
+def test_yes_phrases_accepted_at_zero_confidence():
+    # Chrome's SpeechRecognition often reports confidence 0 for short
+    # Hindi replies. A confidence of 0 is "unknown", not "very low", so a
+    # clear YES lexicon match must still be accepted.
+    for text in ["ha", "ho gaya", "khana ho gaya", "dawai le liya", "हां हो गया", "दवाई ले लिया"]:
+        r = interpret(alt(text, 0.0), "yes_no")
+        assert r["intent"] == "yes", f"{text!r} should be yes at confidence 0, got {r}"
+        assert r["confidence"] == 0.7
+
+
+def test_yes_phrases_accepted_when_confidence_missing():
+    r = interpret([{"text": "ho gaya"}], "yes_no")
+    assert r["intent"] == "yes"
+    assert r["confidence"] == 0.7
+
+
+def test_no_phrases_accepted_at_zero_confidence():
+    for text in ["nahi kiya", "nahi khaya", "नहीं किया", "नहीं खाया"]:
+        r = interpret(alt(text, 0.0), "yes_no")
+        assert r["intent"] == "no", f"{text!r} should be no at confidence 0, got {r}"
+        assert r["confidence"] == 0.7
+
+
+def test_no_rejected_on_real_low_nonzero_confidence():
+    # Unlike YES, a NO at a real (nonzero) low confidence is still
+    # distrusted -- declining medicine is higher-stakes than confirming it.
+    r = interpret(alt("nahi", 0.15), "yes_no")
+    assert r["intent"] == "unclear"
+
+
+def test_mood_accepted_at_zero_confidence():
+    r = interpret(alt("achha hai", 0.0), "mood")
+    assert r["intent"] == "mood"
+    assert r["value"] == "good"
+    assert r["confidence"] == 0.7
+
+
+def test_unrelated_text_stays_unclear_at_zero_confidence():
+    r = interpret(alt("TV pe cricket match chal raha hai zor se", 0.0), "yes_no")
+    assert r["intent"] == "unclear"
+
+
+def test_distress_still_wins_over_yes_at_zero_confidence():
+    r = interpret(alt("dard ho raha hai haan", 0.0), "yes_no")
+    assert r["intent"] == "distress"
+
+
+def test_best_match_is_used_even_when_its_not_the_first_alternative():
+    alternatives = [
+        {"text": "TV pe cricket match chal raha hai", "confidence": 0.4},
+        {"text": "haan le liya", "confidence": 0.3},
+    ]
+    r = interpret(alternatives, "yes_no")
+    assert r["intent"] == "yes"
+
+
+def test_new_yes_phrases():
+    for text in ["done", "ho gaya ji", "kar li", "le liya ji", "haan haan", "हाँ हाँ", "ठीक है जी", "हो गई"]:
+        r = interpret(alt(text), "yes_no")
+        assert r["intent"] == "yes", f"{text!r} should be yes"
+
+
+def test_new_no_phrases():
+    for text in ["nahi kiya", "नहीं किया"]:
+        r = interpret(alt(text), "yes_no")
+        assert r["intent"] == "no", f"{text!r} should be no"
 
 
 def test_short_text_is_unclear():
