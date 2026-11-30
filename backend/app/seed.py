@@ -98,6 +98,18 @@ def seed(session: Session) -> None:
             ate=ate, mood=mood, needs_help=needs_help,
         ))
 
+    # Today: seed whatever would already have happened by "now" so the
+    # Today tab is never empty right after a reset-and-reseed.
+    for med in medicines:
+        for hhmm in med.times:
+            scheduled = _at(today, hhmm, ist)
+            if scheduled <= now:
+                elapsed_min = (now - scheduled).total_seconds() / 60
+                offset = min(4, max(0, int(elapsed_min)))
+                make_dose(med, today, hhmm, "confirmed", [("remind_1", 0), ("confirmed", offset)])
+    if now >= _at(today, "09:30", ist):
+        make_checkin(today, "morning", "09:30", "completed", "yes", "good", "no")
+
     # Days -14 .. -3: stable routine
     for d in range(14, 2, -1):
         day = today - timedelta(days=d)
