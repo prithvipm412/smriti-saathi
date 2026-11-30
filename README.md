@@ -1,5 +1,11 @@
 # Smriti Saathi
 
+**[Open the live demo](https://smriti-saathi-pxqw.onrender.com/)**
+
+[Elder companion](https://smriti-saathi-pxqw.onrender.com/elder) · [Caregiver dashboard](https://smriti-saathi-pxqw.onrender.com/caregiver) · [Demo controls](https://smriti-saathi-pxqw.onrender.com/demo)
+
+The public demo uses shared sample data and may take a minute to wake up.
+
 Smriti Saathi is a voice-first companion for elderly people with early memory
 decline, paired with an action-oriented dashboard for their family caregiver.
 Elderly people living with memory decline often forget tablets, skip meals,
