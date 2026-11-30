@@ -1,6 +1,22 @@
 let voiceCache:SpeechSynthesisVoice[]=[];
 let audioUnlocked=false;
 export let speaking=false;
+let epoch=0;
+const activeAudios=new Set<HTMLAudioElement>();
+
+export function registerAudio(el:HTMLAudioElement){activeAudios.add(el)}
+export function unregisterAudio(el:HTMLAudioElement){activeAudios.delete(el)}
+
+// Hard-stops any speech/clip in flight: cancels the browser TTS queue,
+// pauses+resets every tracked <audio> element, and bumps the epoch so
+// speak()'s own in-flight sentence loop notices and stops too.
+export function stopSpeaking(){
+  epoch++;
+  speaking=false;
+  try{window.speechSynthesis?.cancel()}catch{/* ignore */}
+  for(const el of activeAudios){try{el.pause();el.currentTime=0}catch{/* ignore */}}
+  activeAudios.clear();
+}
 
 function refreshVoices(){if('speechSynthesis'in window)voiceCache=window.speechSynthesis.getVoices()}
 if(typeof window!=='undefined'&&'speechSynthesis'in window){refreshVoices();window.speechSynthesis.addEventListener('voiceschanged',refreshVoices)}
@@ -25,7 +41,7 @@ async function lineHash(text:string):Promise<string>{
   return Array.from(new Uint8Array(digest)).map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,16);
 }
 
-function playClip(url:string):Promise<void>{return new Promise(resolve=>{const audio=new Audio(url);audio.onended=()=>resolve();audio.onerror=()=>resolve();void audio.play().catch(()=>resolve())})}
+function playClip(url:string,myEpoch:number):Promise<void>{return new Promise(resolve=>{if(myEpoch!==epoch){resolve();return}const audio=new Audio(url);registerAudio(audio);const done=()=>{unregisterAudio(audio);resolve()};audio.onended=done;audio.onerror=done;void audio.play().catch(done)})}
 
 export function unlockAudio(){if(audioUnlocked||!('speechSynthesis'in window))return;audioUnlocked=true;try{const u=new SpeechSynthesisUtterance('');u.volume=0;window.speechSynthesis.speak(u)}catch{/* ignore */}}
 
@@ -35,21 +51,27 @@ function wait(ms:number):Promise<void>{return new Promise(r=>setTimeout(r,ms))}
 function speakOne(text:string,lang:string,voice:SpeechSynthesisVoice|undefined):Promise<void>{return new Promise(resolve=>{const u=new SpeechSynthesisUtterance(text);u.lang=lang;u.rate=.9;u.pitch=1;if(voice)u.voice=voice;u.onend=()=>resolve();u.onerror=()=>resolve();window.speechSynthesis.speak(u)})}
 
 export async function speak(text:string,lang='hi-IN'):Promise<void>{
+  const myEpoch=epoch;
   await loadManifest();
+  if(myEpoch!==epoch)return;
   if(manifest){
     try{
       const clip=manifest[await lineHash(text)];
-      if(clip){speaking=true;try{await playClip(`/${clip}`)}finally{speaking=false}return}
+      if(myEpoch!==epoch)return;
+      if(clip){speaking=true;try{await playClip(`/${clip}`,myEpoch)}finally{speaking=false}return}
     }catch{/* fall through to browser voice */}
   }
   if(!('speechSynthesis'in window))return;
   const voices=voiceCache.length?voiceCache:await voicesReady();
+  if(myEpoch!==epoch)return;
   const preferred=pickVoice(voices);
   const sentences=splitSentences(text);
   speaking=true;
   try{
     for(let i=0;i<sentences.length;i++){
+      if(myEpoch!==epoch)break;
       await speakOne(sentences[i],lang,preferred);
+      if(myEpoch!==epoch)break;
       if(i<sentences.length-1)await wait(300);
     }
   }finally{speaking=false}
