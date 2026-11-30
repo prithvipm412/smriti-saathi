@@ -8,6 +8,7 @@ import {voiceReducer,initialVoiceState} from '../voice/machine';
 import {listen} from '../voice/recognizer';
 import {speak,unlockAudio,isAudioUnlocked} from '../voice/tts';
 import {scriptsHi,toReprompHi} from '../voice/scripts';
+import {setLastHeard} from '../lib/lastHeard';
 import {connectStream} from '../lib/sse';
 import DemoPanel from '../components/DemoPanel';
 
@@ -58,7 +59,7 @@ export default function Elder(){
     dispatch({type:'START',prompt});setState('speaking');await speak(question,person.language);dispatch({type:'SPOKEN'});setState('listening');
     try{
       if(simulateSilences.current>0){simulateSilences.current-=1;throw new Error('no-speech')}
-      const listeningAt=Date.now();const alternatives=await listen(person.language);const latencyMs=Date.now()-listeningAt;
+      const listeningAt=Date.now();const alternatives=await listen(person.language);const latencyMs=Date.now()-listeningAt;setLastHeard(alternatives);
       dispatch({type:'HEARD'});
       await submitAnswer({idempotency_key:crypto.randomUUID(),prompt,ref_id:refId,state:'heard',value:'',transcript:alternatives[0]?.text||'',latency_ms:latencyMs,answered_at:new Date().toISOString()});
       const result=await api.post<Decision>('/interpret',{alternatives,expected,context:{prompt,ref_id:refId}});

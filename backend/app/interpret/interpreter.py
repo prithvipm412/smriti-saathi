@@ -119,26 +119,41 @@ def interpret(alternatives: list[dict], expected: str, context: dict | None = No
             "confidence": round(min(yes_score, no_score) / 100, 2), "flags": ["contradiction"],
         }
 
-    # 5. Too short / too low confidence to trust.
-    if max_len < 2 or top_confidence < 0.4:
+    # 5. Too short to trust, regardless of confidence.
+    if max_len < 2:
         return {"intent": "unclear", "value": None, "confidence": round(top_confidence, 2), "flags": []}
+
+    # Chrome's SpeechRecognition frequently reports confidence 0 (or omits
+    # it) for short Hindi replies -- that's "unknown", not "very low". Only
+    # a *real*, nonzero confidence below 0.3 is treated as untrustworthy;
+    # zero/missing confidence still gets to match the expected lexicon below.
+    confidence_known_low = 0 < top_confidence < 0.3
+
+    def scaled_confidence(score: float) -> float:
+        if top_confidence <= 0:
+            return 0.7
+        return round(top_confidence * (score / 100), 2)
 
     if expected == "yes_no":
         if yes_match:
-            confidence = round(top_confidence * (yes_score / 100), 2)
-            return {"intent": "yes", "value": "yes", "confidence": confidence, "flags": []}
-        if no_match:
-            confidence = round(top_confidence * (no_score / 100), 2)
-            return {"intent": "no", "value": "no", "confidence": confidence, "flags": []}
+            # Medicine-taken safety: a clear YES match is accepted no matter
+            # what ASR confidence Chrome reported. Contradictions and
+            # non-matches are already ruled out above / below.
+            return {"intent": "yes", "value": "yes", "confidence": scaled_confidence(yes_score), "flags": []}
+        if no_match and not confidence_known_low:
+            return {"intent": "no", "value": "no", "confidence": scaled_confidence(no_score), "flags": []}
 
     if expected == "mood":
         good = _max_score(alts, MOOD_GOOD_PHRASES)
         okay = _max_score(alts, MOOD_OKAY_PHRASES)
         low = _max_score(alts, MOOD_LOW_PHRASES)
         best_kind, best_score = max((("good", good), ("okay", okay), ("low", low)), key=lambda t: t[1])
-        if best_score >= MOOD_THRESHOLD:
-            confidence = round(top_confidence * (best_score / 100), 2)
-            return {"intent": "mood", "value": best_kind, "confidence": confidence, "flags": []}
+        if best_score >= MOOD_THRESHOLD and not confidence_known_low:
+            return {"intent": "mood", "value": best_kind, "confidence": scaled_confidence(best_score), "flags": []}
 
-    # Nothing expected matched and no flags raised.
+    # Nothing expected matched. Zero/missing or real-low confidence means we
+    # can't trust the recognizer enough to call it "off topic" -- it's
+    # unclear. Only a reasonably confident, unmatched utterance is off topic.
+    if top_confidence < 0.3:
+        return {"intent": "unclear", "value": None, "confidence": round(top_confidence, 2), "flags": []}
     return {"intent": "off_topic", "value": None, "confidence": round(top_confidence, 2), "flags": []}
