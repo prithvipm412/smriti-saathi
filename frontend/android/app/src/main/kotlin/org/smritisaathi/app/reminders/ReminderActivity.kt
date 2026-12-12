@@ -35,6 +35,9 @@ class ReminderActivity : AppCompatActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
     private var hasRepeated = false
+    /** Family recording for this reminder, if already cached locally (never fetched now). */
+    private var familyRecording: java.io.File? = null
+    private var prompt = ""
     private var finished = false
     private val startedAt = System.currentTimeMillis()
 
@@ -62,9 +65,11 @@ class ReminderActivity : AppCompatActivity() {
         findViewById<Button>(R.id.snoozeButton).setOnClickListener { finishWithSnooze() }
 
         val addressTerm = ElderProfileCache.cached(this)?.addressTerm ?: "Mummy"
-        val prompt = promptText(addressTerm)
+        prompt = promptText(addressTerm)
         messageView.text = prompt
         statusView.text = STATUS_LISTENING
+        familyRecording = ReminderVoiceCache.cachedRecording(this, parsed.kind, parsed.refId)
+        android.util.Log.i(TAG, "reminder ${parsed.kind}:${parsed.refId} familyRecording=${familyRecording != null}")
 
         postHeard()
         speakAndListen(prompt)
@@ -202,8 +207,11 @@ class ReminderActivity : AppCompatActivity() {
             put("answered_at", nowFormatted())
         }
 
-    private fun speakAndListen(prompt: String) {
-        AlarmAudioPlayer.speak(this, prompt) {
+    private fun speakAndListen(text: String) {
+        // The family recording stands in for the reminder prompt only, not for
+        // other lines the server asks us to say.
+        val recording = if (text == prompt) familyRecording else null
+        AlarmAudioPlayer.speak(this, text, recording) {
             if (finished) return@speak
             statusView.text = STATUS_LISTENING
             speech.listen { alternatives -> onHeard(alternatives) }
@@ -269,7 +277,7 @@ class ReminderActivity : AppCompatActivity() {
         if (!hasRepeated) {
             hasRepeated = true
             statusView.text = "Dobara bol rahe hain... / Repeating once"
-            speakAndListen(messageView.text.toString())
+            speakAndListen(prompt)
         } else {
             closeQuietly()
         }
@@ -312,6 +320,7 @@ class ReminderActivity : AppCompatActivity() {
     private fun showOutcomeAndClose(text: String) {
         finished = true
         speech.cancel()
+        AlarmAudioPlayer.stop()
         dismissNotifications()
         statusView.text = ""
         messageView.text = text

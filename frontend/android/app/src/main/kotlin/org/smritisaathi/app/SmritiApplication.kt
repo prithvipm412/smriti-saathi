@@ -5,6 +5,7 @@ import android.util.Log
 import org.smritisaathi.app.reminders.FallDetectionService
 import org.smritisaathi.app.reminders.FullScreenIntentSetup
 import org.smritisaathi.app.reminders.ReminderAlarmScheduler
+import org.smritisaathi.app.reminders.ReminderVoiceWorker
 import java.util.concurrent.Executors
 
 /**
@@ -30,6 +31,8 @@ class SmritiApplication : Application() {
                 ReminderAlarmScheduler.rescheduleAll(this)
                 FullScreenIntentSetup.nudgeIfNeeded(this)
                 FallDetectionService.startIfEnabled(this)
+                // Background only: refreshes cached family reminder recordings.
+                ReminderVoiceWorker.schedule(this)
             } catch (e: Exception) {
                 Log.w("SmritiApplication", "Startup reminder sync failed, will retry next launch", e)
             }
