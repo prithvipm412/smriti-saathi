@@ -13,7 +13,7 @@ let mockDemo={speed:1 as 1|60,virtual_now:today.virtual_now,simulate_no_response
 export class ApiError extends Error {constructor(public status:number,message:string){super(message)}}
 async function request<T>(path:string,init?:RequestInit,caregiver=false):Promise<T>{
   if(mock)return fake<T>(path,init);
-  if(path==='/today'&&!navigator.onLine){const cached=await getCachedSchedule<T>();if(cached)return cached;}
+  if(path==='/today'&&!await platform.net.online()){const cached=await getCachedSchedule<T>();if(cached)return cached;}
   let response:Response;
   try{
     response=await fetch(apiUrl(path),{credentials:'include',...init,headers:{...authHeaders(caregiver),...(init?.body instanceof FormData?{}:{'Content-Type':'application/json'}),...init?.headers}});

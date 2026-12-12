@@ -38,9 +38,11 @@ async function initialize(){
           await submitAnswer({idempotency_key:crypto.randomUUID(),prompt:'dose',ref_id:item.ref_id,state:event.actionId==='confirm'?'confirmed':'declined',value:event.actionId==='confirm'?'yes':'no',transcript:null,latency_ms:null,answered_at:new Date().toISOString()});
         }else{
           if(listeners.size)listeners.forEach(f=>f(item));else{pending=item;await storage.set('notification-open',JSON.stringify(item));}
+          window.dispatchEvent(new Event('smriti:open-reminder'));
         }
       })().catch(error=>window.dispatchEvent(new CustomEvent('smriti:error',{detail:String(error)})));
     });
+    await LocalNotifications.addListener('localNotificationReceived',event=>{const item=event.extra?.item as ScheduleItem|undefined;if(event.extra?.smriti&&item){if(listeners.size)listeners.forEach(f=>f(item));else{pending=item;void storage.set('notification-open',JSON.stringify(item));}window.dispatchEvent(new Event('smriti:open-reminder'));}});
     pending=await readStored<ScheduleItem|undefined>('notification-open',undefined);
   })();
   return initialized;
