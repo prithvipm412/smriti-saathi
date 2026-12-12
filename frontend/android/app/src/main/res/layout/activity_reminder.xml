@@ -41,29 +41,34 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:baselineAligned="false"
         android:orientation="horizontal">
 
         <Button
             android:id="@+id/confirmButton"
             android:layout_width="0dp"
-            android:layout_height="96dp"
+            android:layout_height="match_parent"
+            android:minHeight="96dp"
+            android:textAllCaps="false"
             android:layout_weight="1"
             android:layout_marginEnd="12dp"
             android:backgroundTint="@color/reminder_button"
             android:textColor="@color/reminder_button_text"
-            android:textSize="24sp"
+            android:textSize="22sp"
             android:textStyle="bold|italic"
             android:text="Le li ✅" />
 
         <Button
             android:id="@+id/snoozeButton"
             android:layout_width="0dp"
-            android:layout_height="96dp"
+            android:layout_height="match_parent"
+            android:minHeight="96dp"
+            android:textAllCaps="false"
             android:layout_weight="1"
             android:layout_marginStart="12dp"
             android:backgroundTint="#FFFFFF"
             android:textColor="@color/reminder_button"
-            android:textSize="24sp"
+            android:textSize="22sp"
             android:textStyle="bold|italic"
             android:text="Baad mein ⏰" />
 
@@ -71,12 +76,14 @@
         <Button
             android:id="@+id/thirdButton"
             android:layout_width="0dp"
-            android:layout_height="96dp"
+            android:layout_height="match_parent"
+            android:minHeight="96dp"
+            android:textAllCaps="false"
             android:layout_weight="1"
             android:layout_marginStart="12dp"
             android:backgroundTint="#FFFFFF"
             android:textColor="@color/reminder_button"
-            android:textSize="24sp"
+            android:textSize="22sp"
             android:textStyle="bold|italic"
             android:visibility="gone" />
     </LinearLayout>
