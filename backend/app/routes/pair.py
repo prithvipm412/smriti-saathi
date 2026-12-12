@@ -82,14 +82,14 @@ def pair_claim(body: ClaimBody, request: Request, session: Session = Depends(get
             {"revoked": True}
         )
 
+    elder = session.query(Elder).order_by(Elder.id).first()
     token = new_device_token()
     device = Device(
-        token=token, role=body.role, device_name=body.device_name, paired_at=fmt(now), revoked=False
+        token=token, role=body.role, device_name=body.device_name, paired_at=fmt(now), revoked=False,
+        elder_id=elder.id if elder else None,
     )
     session.add(device)
     session.commit()
-
-    elder = session.query(Elder).first()
     log(session, actor="caregiver", action="pair.claim", details={"role": body.role, "device_id": device.id})
     return {
         "device_token": token,

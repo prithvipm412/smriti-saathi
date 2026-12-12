@@ -1,5 +1,5 @@
 export type Alternative = {text: string; confidence: number};
-export type ScheduleItem = {id: string; kind: 'dose'|'checkin'; ref_id: number; title: string; scheduled_at: string};
+export type ScheduleItem = {id: string; kind: 'dose'|'checkin'; ref_id: number; title: string; scheduled_at: string; voice_url?:string|null; voice_version?:string|null};
 export type Schedule = {schedule_version: number; virtual_now: string; household_tz: string; items: ScheduleItem[]};
 export type PermissionStatus = {microphone: boolean; notifications: boolean; exactAlarms: boolean};
 export interface Platform {

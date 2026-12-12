@@ -162,14 +162,18 @@ Auth: device token (elder) or caregiver.
       "kind": "dose",
       "ref_id": 42,
       "title": "BP ki dawai",
-      "scheduled_at": "2026-12-12T09:00:00+05:30"
+      "scheduled_at": "2026-12-12T09:00:00+05:30",
+      "voice_url": "/api/reminder-voices/3/audio?v=9f86d081884c7d65",
+      "voice_version": "9f86d081884c7d65"
     },
     {
       "id": "checkin:7",
       "kind": "checkin",
       "ref_id": 7,
       "title": "Subah ka check-in",
-      "scheduled_at": "2026-12-12T09:30:00+05:30"
+      "scheduled_at": "2026-12-12T09:30:00+05:30",
+      "voice_url": null,
+      "voice_version": null
     }
   ]
 }
@@ -177,8 +181,11 @@ Auth: device token (elder) or caregiver.
 - `items` covers `[virtual_now, virtual_now + days)`, oldest first; `id` is stable
   (`"<kind>:<ref_id>"`) so the phone can key local alarms off it and cancel/reschedule
   individual alarms without wiping all of them.
+- `voice_url` / `voice_version`: the family-recorded clip for this reminder (see
+  "Family-recorded reminder voices" below), or both `null` when none is recorded.
+  Always present on every item.
 - `schedule_version` is a monotonically increasing integer that changes whenever a
-  medicine, its times, or the check-in times change (not when a dose/check-in merely
+  medicine, its times, the check-in times, or a reminder voice change (not when a dose/check-in merely
   fires or gets answered — the set of *future scheduled times* changed, not their
   status). The phone persists the last version it synced against.
 - SSE event `schedule_changed` `{ "schedule_version": 18 }` tells a connected phone to
@@ -281,6 +288,126 @@ endpoint returns the most recently generated one (or a zeroed-out placeholder be
 the first run of the day). SSE event `daily_summary` `{}` tells connected
 family/caregiver clients to refetch it.
 
+
+## Family-recorded reminder voices
+
+A family member records one short clip per reminder type for the elder, played
+instead of (or before) the built-in Sarvam line. One recording per elder per
+**slot**:
+
+| `kind` | `medicine_id` | used for |
+|---|---|---|
+| `medicine` | omitted | every dose that has no per-medicine recording (generic) |
+| `medicine` | `42` | doses of medicine 42 only (overrides the generic one) |
+| `checkin_morning` | not allowed | the morning check-in |
+| `checkin_evening` | not allowed | the evening check-in |
+
+`elder_id` is the `id` from `GET /api/elder` (there is one elder per household today).
+
+### Limits (enforced server-side on the real bytes)
+- **Formats:** webm, ogg (Opus/Vorbis), m4a (AAC in MP4), mp3, wav. The server
+  identifies the format from the file's bytes, not its filename or the part's
+  `Content-Type`. The declared type only has to be `audio/*`, `video/webm`,
+  `video/mp4`, `video/ogg` or `application/octet-stream` (browsers often label
+  audio-only MediaRecorder output `video/webm`). Files with a video track are
+  rejected.
+- **Size:** ≤ 1 MiB (1,048,576 bytes) → else `413`.
+- **Duration:** ≤ 15 s, measured from the container (a 0.5 s grace absorbs
+  MediaRecorder stop latency and encoder padding) → else `422`. Cap the recorder
+  UI at 15 s. Fragmented MP4 (newer Chrome's `audio/mp4` MediaRecorder output)
+  carries no readable duration and is rejected with `422`. On Android WebView,
+  record `audio/webm;codecs=opus` (the default); webm without a Duration element
+  (normal for MediaRecorder) is fine.
+- Errors: `415 {"detail": "not a supported audio file (webm/ogg/m4a/mp3/wav)"}`,
+  `415 {"detail": "file contains video; upload audio only"}`,
+  `422 {"detail": "recording is 16.0 s; the limit is 15 s"}`,
+  `422 {"detail": "could not read the duration of this m4a file"}`,
+  `422 {"detail": "recording is empty"}`, `413 {"detail": "file too large"}`.
+
+### `GET /api/elders/{elder_id}/reminder-voices`
+Auth: **caregiver** (bearer or cookie), in every `APP_MODE`. Device tokens get
+`401`.
+```json
+{
+  "elder_id": 1,
+  "limits": { "max_bytes": 1048576, "max_duration_ms": 15000,
+              "formats": ["webm", "ogg", "m4a", "mp3", "wav"] },
+  "voices": [
+    {
+      "id": 3,
+      "elder_id": 1,
+      "kind": "medicine",
+      "medicine_id": null,
+      "content_type": "audio/webm",
+      "size_bytes": 48213,
+      "duration_ms": 6020,
+      "voice_url": "/api/reminder-voices/3/audio?v=9f86d081884c7d65",
+      "voice_version": "9f86d081884c7d65",
+      "created_at": "2026-12-12T18:00:00+05:30",
+      "updated_at": "2026-12-12T18:05:00+05:30"
+    }
+  ]
+}
+```
+Slots with no recording are simply absent. `404` for an unknown elder.
+
+### `PUT /api/elders/{elder_id}/reminder-voices/{kind}[?medicine_id=42]`
+Auth: caregiver. Upload **or replace** the recording for that slot.
+Multipart body: one file field named **`audio`** (same field name as `/api/stt`).
+
+→ `201` with the voice object above when the slot was empty, `200` when it
+replaced an existing recording (same `id`, new `voice_version`). The previous file
+is deleted.
+- `404` unknown `kind`, unknown elder, or unknown `medicine_id`; `422` if
+  `medicine_id` is given with a check-in kind; `409` if two first uploads for
+  the same slot race (retry).
+- Bumps `schedule_version` and emits `schedule_changed` + `voice_updated`.
+
+### `DELETE /api/elders/{elder_id}/reminder-voices/{kind}[?medicine_id=42]`
+Auth: caregiver. → `{ "ok": true }`; `404` if that slot has no recording.
+Bumps `schedule_version`, emits `schedule_changed` + `voice_updated`
+(`action: "deleted"`). Deleting the per-medicine recording makes that medicine's
+doses fall back to the generic `medicine` one (if any).
+
+### `GET /api/reminder-voices/{id}/audio`
+Auth: device token (elder or family) as `Authorization: Bearer dt_...` **or**
+`?token=dt_...` (for `<audio src>` / native players that can't set headers), or a
+caregiver. Always use the exact `voice_url` from the schedule/list/event: it
+already carries `?v=<voice_version>`; append `&token=...` if needed.
+- A device only gets recordings of **its own elder**. Anything else (another
+  elder's recording, a deleted one, a bad id) is `404`, never `403`.
+- Response: the audio bytes with the stored `Content-Type` (`audio/webm`,
+  `audio/ogg`, `audio/mp4`, `audio/mpeg` or `audio/wav`), `ETag:
+  "<sha256>"`, `Cache-Control: private, no-cache`. Send `If-None-Match` to get a
+  `304`.
+- After a replace, an old `voice_url` (stale `?v=`) still returns the *current*
+  clip; the `v` parameter only exists to bust caches.
+
+### Offline caching on the phone
+`voice_version` is the first 16 hex characters of the clip's SHA-256: identical
+bytes give the same version, and any change gives a new one. Cache the file keyed by
+`voice_version`. On each `GET /api/schedule`, download any `voice_url` whose
+`voice_version` you don't have yet, and drop cached clips no item references
+any more. Items with `voice_url: null` use the built-in voice. If the download
+fails, play the built-in voice. Never block a reminder on a download.
+
+### Lifecycle
+- Deleting a medicine (`DELETE /api/medicines/{id}`) deletes its per-medicine
+  recording (with a `voice_updated` `deleted` event). The generic one stays.
+- `POST /api/setup` (home mode, before pairing) recreates the medicines, so it
+  drops all per-medicine recordings. The generic and check-in ones stay.
+- Deleting an elder deletes all of its recordings, both rows and files. The
+  demo reseed wipes them all.
+- Daily backups (`DATA_DIR/backups/`) now hold `smriti-<date>.db` **and**
+  `reminder-voices-<date>.tar.gz` (files under `reminder_voices/elder_<id>/`);
+  14 days of each are kept. To restore, copy the `.db` back to
+  `DATA_DIR/smriti.db` and untar the archive into `DATA_DIR`.
+- `GET /api/export` includes a `reminder_voices` table (metadata only, no
+  audio).
+- Devices now remember which elder they paired to (`devices.elder_id`, set by
+  `POST /api/pair/claim`). Devices paired before this change map to the household's
+  elder, so nobody needs to re-pair.
+
 ---
 
 ## Server-Sent Events (additions to `API_CONTRACT.md`'s table)
@@ -289,6 +416,12 @@ family/caregiver clients to refetch it.
 |---|---|---|
 | `schedule_changed` | elder, family | `{ "schedule_version": number }` |
 | `daily_summary` | caregiver, family | `{}` |
+| `voice_updated` | elder, family, caregiver | `{ "elder_id": 1, "kind": "medicine" \| "checkin_morning" \| "checkin_evening", "medicine_id": number \| null, "action": "created" \| "replaced" \| "deleted", "voice_url": string \| null, "voice_version": string \| null }` |
+
+`voice_updated` is always followed by `schedule_changed` (the version is bumped
+too), so a phone that only listens to `schedule_changed` and refetches
+`/api/schedule` still picks up the new clip. `voice_updated` lets it prefetch the
+one clip directly, and lets the family dashboard refresh its recordings list.
 
 `GET /api/stream?role=elder\|caregiver\|family&token=...` — `family` behaves like
 `caregiver` for stream purposes (alerts, dose/checkin updates, daily summary) but
@@ -314,3 +447,8 @@ cannot call caregiver-only routes.
   4. "Baad mein" is now `state: "snoozed"` in `POST /api/answers`, distinct from
      `"declined"` — it never starts the declined-dose escalation.
   5. `GET /api/integrations` adds `push.configured` and `stt.configured`.
+
+- **Added (2026-12-12, backend):** family-recorded reminder voices. The new
+  endpoints, the `voice_url`/`voice_version` fields on every `/api/schedule`
+  item (`null` when none), and the `voice_updated` SSE event are documented
+  above. This is additive: existing clients that ignore the new fields are unaffected.

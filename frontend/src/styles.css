@@ -38,3 +38,4 @@ button,a.primary-action,.tabs button,.alert-actions a{min-width:48px;min-height:
 .elder-screen .play-game{color:#07142e}
 .elder-screen .play-game.disabled{opacity:1;background:#b5c2d8}
 .game-screen .eyebrow{color:#b5c2d8}
+.voice-slot{min-width:0;border:1px solid #c3cee3;border-radius:12px;margin:20px 0;padding:16px}.voice-slot legend{font-weight:700}.voice-slot button{font:inherit;background:#1e4ba3;color:#fff;border:0;border-radius:8px;padding:12px;margin:4px;min-height:48px}.voice-slot button:disabled{background:#e2e8f2;color:#46546a}.voice-slot p{overflow-wrap:anywhere}
