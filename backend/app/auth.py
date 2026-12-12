@@ -67,6 +67,7 @@ def get_current_caregiver(
     request: Request,
     session: Session = Depends(get_session),
     authorization: str | None = Header(default=None),
+    x_device_token: str | None = Header(default=None, alias="X-Device-Token"),
 ) -> Caregiver:
     token = _bearer_token(authorization) or request.cookies.get("ss_session")
     if not token:
@@ -81,6 +82,20 @@ def get_current_caregiver(
     caregiver = session.get(Caregiver, row.caregiver_id)
     if caregiver is None:
         raise HTTPException(status_code=401, detail="not authenticated")
+
+    # Optional: a paired caregiver/family phone identifies itself alongside
+    # its caregiver login via X-Device-Token. Auth is still the caregiver
+    # bearer/cookie above; this is purely so audit logs can say which device
+    # made the request. An absent or unrecognized token is not an error.
+    request.state.paired_device_id = None
+    if x_device_token:
+        device = (
+            session.query(Device)
+            .filter(Device.token == x_device_token, Device.revoked == False)  # noqa: E712
+            .first()
+        )
+        request.state.paired_device_id = device.id if device else None
+
     return caregiver
 
 

@@ -50,6 +50,11 @@ def _apply_dose_answer(session: Session, dose_id: int, state: str) -> None:
             dose.status = "reminded"
             session.commit()
             bus.publish(["caregiver"], "dose_update", dose_dict(session, dose, medicine_name))
+    elif state == "snoozed":
+        # "Baad mein": distinct from "declined" — the dose stays exactly as
+        # it was (pending/reminded) and the normal ladder keeps ticking.
+        # Snoozing never starts the declined-dose escalation.
+        bus.publish(["caregiver"], "dose_update", dose_dict(session, dose, medicine_name))
 
 
 def _apply_checkin_answer(session: Session, checkin_id: int, prompt: str, state: str, value: str | None) -> None:

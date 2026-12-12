@@ -72,6 +72,63 @@ Response:
 Passwords are hashed (bcrypt). Tokens are revocable server-side (not stateless JWTs) so
 logout and "sign out other devices" work.
 
+### Paired-device header on caregiver requests
+
+A phone that is both logged in as the caregiver *and* holds its own paired device
+token (e.g. the family/caregiver app) may additionally send:
+```
+X-Device-Token: dt_...
+```
+alongside the usual `Authorization: Bearer <caregiver token>` (or cookie). This does
+**not** change auth — the caregiver bearer/cookie is still what's checked — it only
+lets server-side audit logs record which physical device made the request. An
+absent or unrecognized `X-Device-Token` is never an error. CORS already allows this
+header (`Access-Control-Allow-Headers: *`, which — unlike `Allow-Origin` — is valid
+together with credentials per the Fetch spec).
+
+## Home setup wizard
+
+### `POST /api/setup`
+Auth: caregiver (bearer or cookie). Only registered when `APP_MODE=home` (it doesn't
+exist in `demo` mode, which is already seeded).
+
+Body:
+```json
+{
+  "elder": { "name": "Shanti Sharma", "address_term": "Mummy", "language": "hi-IN" },
+  "medicines": [ { "name": "BP medicine", "times": ["09:00", "21:00"] } ],
+  "contacts": [ { "name": "Rohan", "phone": "+919000000001", "relation": "family", "role": "primary" } ],
+  "checkin_times": { "morning": "09:30", "evening": "19:00" },
+  "quiet_hours": { "start": "22:30", "end": "06:30" },
+  "consent": { "given": true, "method": "button" }
+}
+```
+→ `{ "ok": true }`.
+
+- **Retry-safe up until pairing.** Calling this again before any device has paired
+  *replaces* the elder profile, medicines, contacts, check-in times, quiet hours and
+  consent atomically (medicines/contacts are cleared and reinserted in the same
+  transaction) — a retried/duplicated submit never produces duplicate medicines.
+- **Locked after the first device pairs.** Once `POST /api/pair/claim` has succeeded
+  at least once, `POST /api/setup` returns `409 {"detail": "household already has a
+  paired device"}` — this prevents an accidental resubmit from wiping a live
+  household's data. There is no endpoint yet to edit a live household's medicines
+  one at a time beyond the existing `/api/medicines` CRUD (P2: a "re-run setup"
+  flow that's safe post-pairing).
+
+## Mode discovery
+
+`GET /api/health` (no auth) now also returns:
+```json
+{ "app_mode": "home", "mode": "home", "setup_required": true }
+```
+alongside the existing `status`, `virtual_now`, `speed`, `scheduler` fields (see
+`API_CONTRACT.md`). `mode` is an alias of `app_mode` for clients that look for either
+name. `setup_required` is `true` only in `home` mode before `POST /api/setup` has
+ever succeeded; it's always `false` in `demo` mode. Mobile demo-only UI should stay
+hidden unless `app_mode` (or `mode`) is explicitly `"demo"` — don't infer it from
+anything else.
+
 ## Device requests
 
 Every app request (elder or family phone) sends:
@@ -142,8 +199,8 @@ endpoint the notification action button hits.)
   "idempotency_key": "uuid-from-client",
   "prompt": "dose",
   "ref_id": 42,
-  "state": "confirmed" | "declined",
-  "value": "yes" | "no",
+  "state": "confirmed" | "declined" | "snoozed",
+  "value": "yes" | "no" | null,
   "transcript": null,
   "latency_ms": null,
   "answered_at": "2026-12-12T09:01:00+05:30"
@@ -155,6 +212,12 @@ endpoint the notification action button hits.)
   (a repeated key returns `duplicate: true` and changes nothing — same rule as the web
   contract).
 - Works with device-token auth, no app foreground needed.
+- **"Le li" → `state: "confirmed"`. "Baad mein" → `state: "snoozed"`, not
+  `"declined"`.** `snoozed` is a distinct, non-escalating action: the dose's status
+  is left exactly as it was (`pending`/`reminded`) and the normal reminder ladder
+  keeps ticking — it never creates a `declined_dose` alert the way `declined` does.
+  The phone separately schedules its own ~10-minute local reminder for "Baad mein";
+  the server doesn't need to know about that local alarm.
 
 ## Optional STT
 
@@ -178,6 +241,23 @@ Body: `{ "fcm_token": "..." }` → `{ "ok": true }`.
   Firebase service-account credentials are configured (see README); otherwise this is
   a no-op store and alerts rely on SSE-while-open (+ SMS fallback, already in the web
   contract).
+
+## Discoverability for optional features
+
+`GET /api/integrations` (from `API_CONTRACT.md`, no auth) also includes mobile-facing
+aliases of the same two booleans used above:
+```json
+{
+  "sarvam": { "configured": false, "label": "..." },
+  "stt": { "configured": false, "label": "Speech-to-text: key not set" },
+  "push": { "configured": false, "label": "Push: not configured — SSE/SMS fallback only" }
+}
+```
+`stt.configured` mirrors `sarvam.configured` (both reflect `SARVAM_API_KEY`).
+`push.configured` reflects `FCM_SERVICE_ACCOUNT_PATH`. Use these to decide whether to
+show/allow `POST /api/stt` uploads and `POST /api/push/register` in the UI — a `404`
+from `/api/stt` (key absent) should also disable further upload attempts for that
+session rather than retrying.
 
 ## Daily summary
 
@@ -218,3 +298,19 @@ cannot call caregiver-only routes.
 
 ## Contract change requests
 (Append notes here if a shape must change.)
+
+- **Resolved (2026-12-12):** `frontend/MOBILE_CONTRACT_REQUESTS.md` on `finale` asked
+  for five things from the backend; all five are implemented on `mob-backend` and
+  documented above:
+  1. `POST /api/setup` now takes the nested `{elder, medicines, contacts,
+     checkin_times, quiet_hours, consent}` shape proposed there, returns
+     `{"ok": true}`, and is retry-safe (atomic replace, no duplicate medicines)
+     until the first device pairs, after which it's locked (`409`).
+  2. `GET /api/health` now reports `app_mode`, the `mode` alias, and
+     `setup_required`.
+  3. `X-Device-Token` is accepted (optional, audit-only) alongside the caregiver
+     bearer/cookie on caregiver-authenticated routes; CORS already allows it via
+     the wildcard `Access-Control-Allow-Headers`.
+  4. "Baad mein" is now `state: "snoozed"` in `POST /api/answers`, distinct from
+     `"declined"` — it never starts the declined-dose escalation.
+  5. `GET /api/integrations` adds `push.configured` and `stt.configured`.
