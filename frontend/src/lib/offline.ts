@@ -1,6 +1,6 @@
 import {connection} from './connection';
 import {storage,readStored} from '../platform/storage';
-export type QueuedAnswer={idempotency_key:string;prompt:string;ref_id:number;state:'heard'|'confirmed'|'declined'|'unclear'|'no_response';value:string;transcript:string|null;latency_ms:number|null;answered_at:string};
+export type QueuedAnswer={idempotency_key:string;prompt:string;ref_id:number;state:'heard'|'confirmed'|'declined'|'snoozed'|'unclear'|'no_response';value:string|null;transcript:string|null;latency_ms:number|null;answered_at:string};
 const ANSWERS='smriti-saathi:queued-answers',SCHEDULE='smriti-saathi:today-schedule';
 export function queueScope(){const c=connection();return encodeURIComponent(`${c.serverUrl}|${c.deviceToken||'browser'}`)}
 let writes:Promise<void>=Promise.resolve();

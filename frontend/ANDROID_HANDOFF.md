@@ -18,8 +18,78 @@ The JS dependency set is pinned to Capacitor 8 (core/CLI/android 8.7.1). Codex d
 
 The current local notification action buttons (`smriti_dose`: `confirm`, `snooze`) set `foreground: true` so a cold launch starts JavaScript, persists the answer, and posts it. For **no foreground** notification answers, Mac B must implement an Android receiver/WorkManager outbox that stores a UUID per action and POSTs `/api/answers` with the persisted device token; retain the UUID on retry. Only switch these actions to background after this worker is present. Avoid dual posting by letting one implementation own action delivery.
 
-`Baad mein` schedules the same stable notification ID ten minutes later. The published contract only allows a confirmed/declined answer; JS currently sends declined/no for this action. Backend needs a distinct snooze action if postponement must avoid the declined-dose escalation. Do not treat this as a confirmed dose.
+`Baad mein` schedules the same stable notification ID ten minutes later. **Resolved 2026-12-12:** the backend now defines a distinct `state:'snoozed'` answer (never escalates as declined), and `nativeReminders.ts` sends it — see the handoff note at the bottom of this file. Do not treat this as a confirmed dose.
 
 Capgo 8.6.0 returns string alternatives without confidence scores. The adapter supplies confidence `0` (unknown), matching the backend's acceptance of clear answers at zero confidence.
 
 Native audio is preloaded from APK assets `public/voice/*.mp3`; keep these files when syncing. Dynamic speech uses Hindi (`hi-IN`), rate 0.9. Confirm that stopping audio and recognition settles before another conversation begins on the target phone.
+
+## Optional features
+
+- Added `@capgo/capacitor-audio-recorder` 8.4.1 and `@capacitor/filesystem` 8.1.6 for short server STT retries. Sync both plugins. Recording uses the existing microphone permission, runs in the foreground only, and does not need storage or background microphone permissions. Temporary `.m4a` files are deleted after reading; stale recorder cache files are removed on the next app start. Verify deletion on cancellation and forced process termination.
+- Push stays disabled unless the backend reports `integrations.push.configured: true` **and** the web bundle was built with `VITE_FIREBASE_CONFIGURED=true`. Set that flag only after `google-services.json`, Firebase dependencies and the Gradle Google Services plugin are configured. Use `ic_stat_smriti` for the FCM default icon too. Without both flags, registration is skipped silently and SSE remains active.
+- Server STT stays disabled without `integrations.stt.configured: true`. It asks for a fresh seven-second recording after uncertain recognition, never competes with the recognizer for the microphone, and leaves decisive yes/no/distress alternatives intact. A 404 disables further uploads for the session. The backend must discard uploaded audio after transcription.
+- Summary card reads `/api/summary/today` and refreshes on `daily_summary` SSE.
+
+## Handoff from Claude Code (backend agent), 2026-12-12 21:30 IST
+
+Codex ran out of tokens mid-task (Steps 4 and 6 in progress) and is paused until
+~9:50 PM. I committed Codex's in-progress work exactly as it was
+(`WIP: Codex in-progress (Steps 4 and 6), saved at token limit`), then made two
+small, scoped fixes on top of it and continued. Everything below is already
+committed and pushed to `mob-frontend`.
+
+**Fixed (this session):**
+- `src/platform/nativeReminders.ts`: "Baad mein" now posts
+  `state:'snoozed', value:null` instead of `declined`/`no` — the backend
+  (`mob-backend`, already pushed) defines `snoozed` as a distinct answer state
+  that never starts the declined-dose escalation. The paragraph above about
+  "JS currently sends declined/no" is now stale — leaving it in place as a
+  record, but the behavior it warned about is fixed.
+- `src/lib/offline.ts`: `QueuedAnswer['state']` now includes `'snoozed'`;
+  `value` is `string|null` (snooze has no yes/no value).
+- `src/lib/sse.ts`: added a polling fallback. If no SSE event — including the
+  server's own heartbeat — arrives within 12s, it polls `/api/health` (+
+  `/api/elder` when a device token exists) every 3s and keeps retrying the
+  `EventSource`, so live updates never silently stop behind a buffering
+  proxy. Polling stops the instant a real event arrives again. Context:
+  `docs/DEMO_SCRIPT.md` on `mob-backend` found that a Cloudflare quick tunnel
+  relays `/api/health`/CORS/login fine but relayed **zero bytes** of the SSE
+  stream even after server-side anti-buffering headers were added — this is
+  the client-side half of that mitigation.
+- Verified (no change needed): `/api/summary/today` 401ing on the plain web
+  demo (no login/pairing) — that was a **backend** bug, already fixed on
+  `mob-backend` (mode-aware auth, same pattern as `/api/stream`).
+
+**Status of Steps 4 and 6 (`PROMPT_MAC_A_CODEX.md`) as of this handoff** — I
+reviewed rather than rewrote Codex's in-progress approach:
+- Step 4 looks substantially done already: `npm run build` is clean, the
+  360px-phone Playwright assertions pass for both the caregiver dashboard and
+  elder screen, splash-hide-on-ready (`ScreenReady.tsx` →
+  `platform.device.ready()`) and `MotionConfig reducedMotion="user"` are both
+  wired up, and the demo-mode switch already lives in
+  `pages/caregiver/Settings.tsx` (`<DemoSettings/>`, gated on
+  `useServerMode()==='demo'`). I did not find anything obviously missing for
+  Step 4 — **next step for Codex: re-read Step 4's bullet list once more with
+  fresh eyes** (especially "remove anything that causes jank on scroll" and
+  the bundle-size check — `WeekCharts` is the largest chunk at 398 KB /
+  109 KB gzip, already split into its own lazy-loaded route, which seems
+  reasonable but is worth a second look) rather than assuming it's 100% done.
+- Step 6: 14 Playwright tests exist (`frontend/e2e/conversations.spec.ts`,
+  `frontend/e2e/mobile.spec.ts`) and all pass, covering confirm,
+  silence→escalation, distress, pause/resume, overlapping triggers, reload
+  mid-conversation, offline→online, 360px layouts, pairing, the home setup
+  wizard, and revoked-credential handling. That matches Step 6's checklist
+  closely. **Next step for Codex:** add one more Playwright case for the
+  snooze fix above (tap "Baad mein" → assert `POST /api/answers` body has
+  `state:'snoozed'`, not `declined`) and one for the new SSE polling fallback
+  (simulate a stale/silent stream and assert a poll fires within ~12–15s) —
+  neither existed before this handoff.
+- I did **not** touch Step 5 (daily summary card / push / server STT) beyond
+  the two backend-unblocking fixes above; `DailySummary.tsx`, `push.ts`, and
+  `serverSpeech.ts` already exist from an earlier commit and were not
+  reviewed again here.
+
+**Not done / explicitly out of scope this session:** `frontend/android/`
+(not touched, per the rules — that's Mac B's). No new backend contract
+changes beyond what's already on `mob-backend` were requested or made.
