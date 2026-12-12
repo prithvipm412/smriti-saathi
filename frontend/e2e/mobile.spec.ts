@@ -42,3 +42,6 @@ test('blocked SSE updates dashboard through polling within fifteen seconds',asyn
  const count=h.requests.filter(r=>r.path==='/today').length;
  await page.clock.runFor(3000);await expect.poll(()=>h.requests.filter(r=>r.path==='/today').length).toBeGreaterThan(count);
 });
+test('daily summary refreshes when the server announces a new summary',async({page,h})=>{
+ await page.goto('/caregiver');await expect(page.getByText('Today: one medicine confirmed.')).toBeVisible();const count=h.requests.filter(r=>r.path==='/summary/today').length;await page.evaluate(()=>(window as any).__emit('daily_summary',{}));await expect.poll(()=>h.requests.filter(r=>r.path==='/summary/today').length).toBeGreaterThan(count);
+});
