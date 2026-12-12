@@ -41,8 +41,7 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:weightSum="2">
+        android:orientation="horizontal">
 
         <Button
             android:id="@+id/confirmButton"
@@ -67,5 +66,18 @@
             android:textSize="24sp"
             android:textStyle="bold"
             android:text="Baad mein ⏰" />
+
+        <!-- Third choice, only for the check-in mood question (Achha/Theek/Udaas). -->
+        <Button
+            android:id="@+id/thirdButton"
+            android:layout_width="0dp"
+            android:layout_height="96dp"
+            android:layout_weight="1"
+            android:layout_marginStart="12dp"
+            android:backgroundTint="#FFFFFF"
+            android:textColor="@color/reminder_accent"
+            android:textSize="24sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
     </LinearLayout>
 </LinearLayout>

@@ -15,40 +15,51 @@ import java.util.Locale
 /**
  * Speaks a reminder line on the ALARM stream, so it's heard even with the
  * phone on silent or in Do Not Disturb (alarms are the one stream DND always
- * lets through). Priority, matching frontend/src/platform/native.ts's own
- * speak(): a cached family recording (future hook — nothing populates this
- * yet, see BUGS_FOR_MAC_A.md), then a bundled Sarvam clip if this exact line
- * was pre-rendered (same sha1(text)->hash lookup as native.ts, against the
- * same mp3 assets already bundled for the JS app under public/voice), then
- * on-device TTS.
+ * lets through). Priority: the family's own recording for this reminder, if
+ * one is already cached on the phone (ReminderVoiceCache; never downloaded
+ * here, so a reminder is never delayed); then a bundled Sarvam clip if this
+ * exact line was pre-rendered (same sha1(text)->hash lookup as native.ts,
+ * against the same mp3 assets already bundled for the JS app under
+ * public/voice); then on-device TTS. A source that is missing, fails to
+ * prepare or errors while playing silently falls through to the next one.
+ *
+ * Only one source ever plays at a time: every [speak] first [stop]s whatever
+ * was playing, and callbacks from a stopped source are dropped (generation
+ * counter), so a stale completion can't start the microphone early.
+ * Main thread only.
  */
 object AlarmAudioPlayer {
     private const val TAG = "SmritiAlarmAudio"
+    /** Upper bound on one clip, in case a player never reports completion. */
+    private const val MAX_CLIP_MILLIS = 60_000L
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var generation = 0
+    private var player: MediaPlayer? = null
+    private var watchdog: Runnable? = null
 
-    /** [onDone] is always delivered on the main thread, whichever playback path fires it. */
-    fun speak(context: Context, text: String, onDone: () -> Unit) {
-        val onDoneOnMain: () -> Unit = { mainHandler.post(onDone) }
-        val hash = sha1Hash16(text)
-        val familyClip = familyRecordingFile(context, hash)
-        when {
-            familyClip != null -> playFile(familyClip.absolutePath, onDoneOnMain)
-            else -> {
-                val assetPath = bundledClipAssetPath(context, hash)
-                if (assetPath != null) playAsset(context, assetPath, onDoneOnMain) else speakWithTts(context, text, onDoneOnMain)
+    /** [onDone] is always delivered on the main thread, once, unless [stop] is called first. */
+    fun speak(context: Context, text: String, familyRecording: File? = null, onDone: () -> Unit) {
+        stop()
+        val gen = generation
+        val done: () -> Unit = { mainHandler.post { if (gen == generation) onDone() } }
+        val tts = { if (gen == generation) speakWithTts(context, text, gen, done) }
+        val sarvam = {
+            if (gen == generation) {
+                val assetPath = bundledClipAssetPath(context, sha1Hash16(text))
+                if (assetPath == null) tts()
+                else playWithMediaPlayer(gen, "sarvam", done, tts) { p ->
+                    context.assets.openFd(assetPath).use { fd -> p.setDataSource(fd.fileDescriptor, fd.startOffset, fd.length) }
+                }
             }
         }
+        if (familyRecording == null) sarvam()
+        else playWithMediaPlayer(gen, "family", done, sarvam) { p -> p.setDataSource(familyRecording.absolutePath) }
     }
 
     private fun sha1Hash16(text: String): String {
         val digest = MessageDigest.getInstance("SHA-1").digest(text.trim().toByteArray(Charsets.UTF_8))
         return digest.joinToString("") { "%02x".format(it) }.substring(0, 16)
-    }
-
-    private fun familyRecordingFile(context: Context, hash: String): File? {
-        val file = File(File(context.filesDir, "family_voice"), "$hash.mp3")
-        return if (file.exists()) file else null
     }
 
     private fun bundledClipAssetPath(context: Context, hash: String): String? {
@@ -66,37 +77,49 @@ object AlarmAudioPlayer {
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
         .build()
 
-    private fun playFile(path: String, onDone: () -> Unit) {
-        playWithMediaPlayer(onDone) { player -> player.setDataSource(path) }
-    }
-
-    private fun playAsset(context: Context, assetPath: String, onDone: () -> Unit) {
-        playWithMediaPlayer(onDone) { player ->
-            context.assets.openFd(assetPath).use { fd ->
-                player.setDataSource(fd.fileDescriptor, fd.startOffset, fd.length)
-            }
+    private fun playWithMediaPlayer(
+        gen: Int,
+        label: String,
+        onComplete: () -> Unit,
+        onFail: () -> Unit,
+        setSource: (MediaPlayer) -> Unit,
+    ) {
+        val p = MediaPlayer()
+        player = p
+        val fail = { reason: String ->
+            Log.w(TAG, "$label clip unavailable ($reason); trying next source")
+            releasePlayer(p)
+            if (gen == generation) onFail()
         }
-    }
-
-    private fun playWithMediaPlayer(onDone: () -> Unit, setSource: (MediaPlayer) -> Unit) {
-        val player = MediaPlayer()
         try {
-            player.setAudioAttributes(alarmAttributes())
-            setSource(player)
-            player.setOnCompletionListener { it.release(); onDone() }
-            player.setOnErrorListener { mp, _, _ -> mp.release(); onDone(); true }
-            player.prepare()
-            player.start()
+            p.setAudioAttributes(alarmAttributes())
+            setSource(p)
+            p.setOnCompletionListener { releasePlayer(p); onComplete() }
+            p.setOnErrorListener { _, what, extra -> fail("error $what/$extra"); true }
+            p.prepare()
+            p.start()
+            Log.i(TAG, "Playing $label clip")
+            val limit = p.duration.takeIf { it > 0 }?.let { minOf(it + 3_000L, MAX_CLIP_MILLIS) } ?: MAX_CLIP_MILLIS
+            val w = Runnable { if (player === p) { releasePlayer(p); onComplete() } }
+            watchdog = w
+            mainHandler.postDelayed(w, limit)
         } catch (e: Exception) {
-            Log.w(TAG, "Falling back after MediaPlayer failure", e)
-            player.release()
-            onDone()
+            fail(e.javaClass.simpleName)
         }
+    }
+
+    private fun releasePlayer(p: MediaPlayer) {
+        if (player === p) {
+            player = null
+            watchdog?.let { mainHandler.removeCallbacks(it) }
+            watchdog = null
+        }
+        try { p.release() } catch (_: Exception) {}
     }
 
     private var tts: TextToSpeech? = null
 
-    private fun speakWithTts(context: Context, text: String, onDone: () -> Unit) {
+    private fun speakWithTts(context: Context, text: String, gen: Int, onDone: () -> Unit) {
         val existing = tts
         if (existing != null) {
             speakNow(existing, text, onDone)
@@ -107,7 +130,7 @@ object AlarmAudioPlayer {
             val ready = engine
             if (status != TextToSpeech.SUCCESS || ready == null) { onDone(); return@TextToSpeech }
             tts = ready
-            speakNow(ready, text, onDone)
+            mainHandler.post { if (gen == generation) speakNow(ready, text, onDone) }
         }
     }
 
@@ -127,6 +150,11 @@ object AlarmAudioPlayer {
     }
 
     fun stop() {
+        generation++
+        player?.let { p ->
+            try { if (p.isPlaying) p.stop() } catch (_: Exception) {}
+            releasePlayer(p)
+        }
         tts?.stop()
     }
 }

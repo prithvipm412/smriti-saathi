@@ -1,6 +1,7 @@
 package org.smritisaathi.app.net
 
 import android.content.Context
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -55,6 +56,49 @@ object BackendClient {
             if (!response.isSuccessful) throw java.io.IOException("GET $path -> ${response.code}: $body")
             return if (body.isEmpty()) JSONObject() else JSONObject(body)
         }
+    }
+
+    /**
+     * Downloads a family reminder recording. [voiceUrl] is the schedule's
+     * `voice_url` (e.g. `/api/reminder-voices/3/audio?v=...`); it must
+     * resolve to the paired server's own origin. Its `?v=` is kept and the
+     * device token appended as `&token=`, per frontend/ANDROID_HANDOFF.md.
+     * Returns the bytes and the response's MIME type.
+     */
+    @Throws(Exception::class)
+    fun getVoiceRecording(context: Context, voiceUrl: String, maxBytes: Int): Pair<ByteArray, String> {
+        val creds = credentials(context) ?: throw IllegalStateException("Not paired")
+        val base = creds.serverUrl.toHttpUrl()
+        val resolved = base.resolve(voiceUrl) ?: throw IllegalArgumentException("Bad voice URL")
+        if (resolved.scheme != base.scheme || resolved.host != base.host || resolved.port != base.port) {
+            throw SecurityException("Untrusted audio URL")
+        }
+        val request = Request.Builder()
+            .url(resolved.newBuilder().setQueryParameter("token", creds.deviceToken).build())
+            .header("Authorization", "Bearer ${creds.deviceToken}")
+            .get()
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw java.io.IOException("GET voice -> ${response.code}")
+            val body = response.body ?: throw java.io.IOException("Empty voice response")
+            val declared = body.contentLength()
+            if (declared > maxBytes) throw java.io.IOException("Recording too large ($declared bytes)")
+            val bytes = body.byteStream().use { it.readNBytesCompat(maxBytes + 1) }
+            if (bytes.isEmpty() || bytes.size > maxBytes) throw java.io.IOException("Recording empty or too large")
+            val mime = response.header("Content-Type")?.substringBefore(';')?.trim().orEmpty().ifEmpty { "audio/webm" }
+            return bytes to mime
+        }
+    }
+
+    private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(16 * 1024)
+        while (out.size() < limit) {
+            val n = read(buffer, 0, minOf(buffer.size, limit - out.size()))
+            if (n < 0) break
+            out.write(buffer, 0, n)
+        }
+        return out.toByteArray()
     }
 
     @Throws(Exception::class)
