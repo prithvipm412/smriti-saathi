@@ -6,10 +6,13 @@ services:
     volumes:
       - smriti-data:/data
     environment:
+      - APP_MODE=${APP_MODE:-demo}
+      - HOUSEHOLD_TZ=${HOUSEHOLD_TZ:-Asia/Kolkata}
       - TWILIO_ACCOUNT_SID=${TWILIO_ACCOUNT_SID:-}
       - TWILIO_AUTH_TOKEN=${TWILIO_AUTH_TOKEN:-}
       - TWILIO_FROM_NUMBER=${TWILIO_FROM_NUMBER:-}
       - SARVAM_API_KEY=${SARVAM_API_KEY:-}
+      - FCM_SERVICE_ACCOUNT_PATH=${FCM_SERVICE_ACCOUNT_PATH:-}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:3000/api/health')"]
       interval: 15s
