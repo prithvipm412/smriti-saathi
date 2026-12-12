@@ -18,6 +18,8 @@ import java.security.MessageDigest
  * - Index: Capacitor Preferences (SharedPreferences "CapacitorStorage") key
  *   `reminder-voice-schedule:<scope>`, the JSON of `/api/schedule`'s `items`.
  * - `scope` = JS `encodeURIComponent(serverUrl + '|' + deviceToken)`.
+ * - Marker: Preferences `reminder-voices-dir:reminder-voices/<sha256(scope)>`
+ *   = "1" once the folder holds a clip (nativeVoiceStore.ts lists it only then).
  *
  * [cachedRecording] only ever reads local files, so a reminder is never held
  * up by the network. [prefetch] runs from [ReminderVoiceWorker] in the
@@ -39,6 +41,7 @@ object ReminderVoiceCache {
         val encoded = encodeURIComponent("$serverUrl|$deviceToken")
         val dirName = sha256Hex(encoded.toByteArray(Charsets.UTF_8))
         val indexKey = "reminder-voice-schedule:$encoded"
+        val markerKey = "reminder-voices-dir:$ROOT/$dirName"
     }
 
     private fun scope(context: Context): Scope? {
@@ -124,7 +127,12 @@ object ReminderVoiceCache {
         }
         // Account changed or unpaired meanwhile: don't write anything under the old scope.
         if (scope(context) != scope) return true
-        prefs.edit().putString(scope.indexKey, items.toString()).apply()
+        val editor = prefs.edit().putString(scope.indexKey, items.toString())
+        // nativeVoiceStore.ts only lists the folder once this marker is "1" (it
+        // avoids logged readdir errors); set it whenever the folder has clips,
+        // so the JS app sees clips cached here instead of downloading them again.
+        if (dir.listFiles().orEmpty().any { it.name.endsWith(".audio") }) editor.putString(scope.markerKey, "1")
+        editor.apply()
         cleanup(dir, wanted)
         ok
     }
