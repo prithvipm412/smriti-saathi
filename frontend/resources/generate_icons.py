@@ -5,7 +5,7 @@ Run from anywhere:
     python3 frontend/resources/generate_icons.py
 
 Writes, into this same directory:
-    icon.png              1024x1024  full icon, beige bg + red "स"
+    icon.png              1024x1024  full icon, beige bg + olive "स"
     splash.png            2732x2732  same colours, "स" centred and smaller
     icon-foreground.png   1024x1024  transparent bg, "स" sized for an
                                      adaptive icon's safe area (centre ~66%)
@@ -22,7 +22,7 @@ import os
 from PIL import Image, ImageDraw, ImageFont
 
 BG_COLOR = (243, 233, 215, 255)   # warm beige #F3E9D7
-FG_COLOR = (181, 23, 47, 255)     # cherry red #B5172F
+FG_COLOR = (85, 107, 47, 255)     # olive green #556B2F
 GLYPH = "स"                  # Devanagari "स"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -82,7 +82,7 @@ def _glyph_canvas(canvas_size: int, glyph_height_fraction: float, bg) -> Image.I
 
 
 def main() -> None:
-    # Full icon: beige background, red "स" at ~60% of icon height.
+    # Full icon: beige background, olive "स" at ~60% of icon height.
     icon = _glyph_canvas(1024, 0.60, BG_COLOR)
     icon.convert("RGB").save(os.path.join(HERE, "icon.png"))
 
