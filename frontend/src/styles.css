@@ -18,3 +18,5 @@ html{scroll-padding-top:24px}button,a,input,select,textarea{-webkit-tap-highligh
 @media(prefers-reduced-motion:reduce){.choice:hover{transform:none!important}}
 
 .elder-screen .demo-float{position:relative;right:auto;bottom:auto;align-self:flex-end;margin-top:16px}
+/* Keep caregiver content clear of side cutouts in landscape WebViews. */
+.dashboard,.setup-page,.privacy-page,.report-page,.demo-page{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}

@@ -16,7 +16,8 @@ export function connectStream(role:'elder'|'caregiver'|'family',onEvent:(e:Strea
     if(pollTimer||stopped)return;
     const c=connection();
     pollTimer=window.setInterval(()=>{
-      void api.get<{virtual_now:string;speed:number}>('/health').then(h=>emit({event:'clock',data:{virtual_now:h.virtual_now,speed:h.speed}})).catch(()=>{});
+      void api.get<{virtual_now:string;speed:number}>('/health').then(h=>{if(!stopped)onEvent({event:'clock',data:{virtual_now:h.virtual_now,speed:h.speed}})}).catch(()=>{});
+      if(role!=='elder')void api.get<import('./types').Today>('/today').then(t=>{if(stopped)return;t.doses.forEach(data=>onEvent({event:'dose_update',data}));t.checkins.forEach(data=>onEvent({event:'checkin_update',data}));t.open_alerts.forEach(data=>onEvent({event:'alert_update',data}));}).catch(()=>{});
       if(c.deviceToken)void api.get('/elder').catch(()=>{});
       open();
     },POLL_MS);

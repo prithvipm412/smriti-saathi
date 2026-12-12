@@ -34,3 +34,11 @@ test('revoked device credentials return to pairing and are removed',async({page,
 test('elder screen fits 360px with reachable large fallback and pause controls',async({page,h})=>{
   await page.setViewportSize({width:360,height:800});await page.emulateMedia({reducedMotion:'reduce'});await page.goto('/elder');await page.getByRole('button',{name:'Baat karein'}).click();await expect(page.getByRole('button',{name:'Haan',exact:true})).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);const box=await page.getByRole('button',{name:'Haan',exact:true}).boundingBox();expect(box!.height).toBeGreaterThanOrEqual(60);await page.screenshot({path:'test-results/mobile-elder.png',fullPage:true});await page.getByRole('button',{name:'Pause',exact:true}).click();await expect(page.getByText('Ruki hui hoon')).toBeVisible();
 });
+test('blocked SSE updates dashboard through polling within fifteen seconds',async({page,h})=>{
+ await page.route('**/api/stream?**',route=>route.abort());
+ await page.clock.install();await page.goto('/caregiver?real-stream');await expect(page.getByText('0/1 done')).toBeVisible();
+ h.answers.push({idempotency_key:'remote',prompt:'dose',ref_id:42,state:'confirmed',value:'yes'});
+ await page.clock.runFor(15500);await expect(page.getByText('1/1 done')).toBeVisible();
+ const count=h.requests.filter(r=>r.path==='/today').length;
+ await page.clock.runFor(3000);await expect.poll(()=>h.requests.filter(r=>r.path==='/today').length).toBeGreaterThan(count);
+});
