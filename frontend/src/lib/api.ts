@@ -1,3 +1,4 @@
+import {reportFailure} from './failure';
 import {apiUrl,authHeaders,invalidateToken,connection} from './connection';
 import {platform} from '../platform';
 import {queueScope,cacheSchedule,getCachedSchedule,queueAnswer,pendingAnswers,removeQueued,type QueuedAnswer} from './offline';
@@ -17,8 +18,8 @@ async function request<T>(path:string,init?:RequestInit,caregiver=false):Promise
   let response:Response;
   try{
     response=await fetch(apiUrl(path),{credentials:'include',...init,headers:{...authHeaders(caregiver),...(init?.body instanceof FormData?{}:{'Content-Type':'application/json'}),...init?.headers}});
-  }catch(error){if(path==='/today'){const cached=await getCachedSchedule<T>();if(cached)return cached;}throw error;}
-  if(!response.ok){if(response.status===401&&(caregiver?connection().caregiverToken:connection().deviceToken))await invalidateToken(caregiver);let detail=`API ${response.status}`;try{detail=(await response.json()).detail||detail}catch{}throw new ApiError(response.status,typeof detail==='string'?detail:JSON.stringify(detail));}
+  }catch(error){reportFailure('Cannot reach the server. Check Wi-Fi and try again. / सर्वर से संपर्क नहीं हुआ। इंटरनेट जाँचें और फिर कोशिश करें।');if(path==='/today'){const cached=await getCachedSchedule<T>();if(cached)return cached;}throw error;}
+  if(!response.ok){if(response.status===401)reportFailure('Your session expired. Please log in or pair again. / सत्र खत्म हो गया। फिर लॉग इन करें या फ़ोन जोड़ें।');if(response.status===401&&(caregiver?connection().caregiverToken:connection().deviceToken))await invalidateToken(caregiver);let detail=`API ${response.status}`;try{detail=(await response.json()).detail||detail}catch{}throw new ApiError(response.status,typeof detail==='string'?detail:JSON.stringify(detail));}
   const result=await response.json() as T;
   if(path==='/today')await cacheSchedule(result);
   return result;
