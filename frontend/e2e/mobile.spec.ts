@@ -45,3 +45,9 @@ test('blocked SSE updates dashboard through polling within fifteen seconds',asyn
 test('daily summary refreshes when the server announces a new summary',async({page,h})=>{
  await page.goto('/caregiver');await expect(page.getByText('Today: one medicine confirmed.')).toBeVisible();const count=h.requests.filter(r=>r.path==='/summary/today').length;await page.evaluate(()=>(window as any).__emit('daily_summary',{}));await expect.poll(()=>h.requests.filter(r=>r.path==='/summary/today').length).toBeGreaterThan(count);
 });
+test('unreachable server shows bilingual recovery, URL and retry',async({page,h})=>{
+ await page.route('**/api/health',route=>route.abort());await page.goto('/caregiver');const alert=page.getByRole('alert');await expect(alert).toContainText('Cannot reach the server');await expect(alert).toContainText('सर्वर');await expect(alert).toContainText('127.0.0.1:4173');await expect(alert.getByRole('button',{name:/Retry/})).toBeVisible();
+});
+test('expired pairing code explains how to recover',async({page,h})=>{
+ await page.route('**/api/pair/claim',route=>route.fulfill({status:410,contentType:'application/json',body:JSON.stringify({detail:'code expired'})}));await page.goto('/setup');await page.getByRole('button',{name:/Elder device/}).click();await page.getByRole('button',{name:'Connect',exact:true}).click();await page.getByLabel('Pairing code').fill('123456');await page.getByRole('button',{name:'Pair device',exact:true}).click();await expect(page.getByRole('alert')).toContainText('Ask family for a new code');await expect(page.getByRole('alert')).toContainText('नया कोड');
+});
