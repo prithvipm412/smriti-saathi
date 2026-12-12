@@ -1,6 +1,9 @@
 # Pitch notes
 
-**Legend.** 📱 = verified on a real Android phone (`frontend/android/TEST_RESULTS.md`).
+**Legend.** 📱 = verified on a real Android phone (one device, single run unless
+stated). Source: `frontend/android/TEST_RESULTS.md`, or where marked *(commit)*, Mac B's
+on-device notes in that commit message. `TEST_RESULTS.md` hasn't been updated since
+`edc11cc`, so the newer results live only in commits `ca4dd87` and `68b6edf`.
 🧪 = automated tests only, **not yet tried on a real phone**. ⚗️ = experimental.
 Current suite on `finale`: 158 backend tests, 52 Vitest, 47 Playwright (with axe
 accessibility checks), all passing.
@@ -42,9 +45,15 @@ force-pushed, which changed the hashes of the 29–30 Nov fixes but not their co
   re-reminds after 10 minutes, instead of raising a false "declined" alert. The code path
   is shared with the voice answer that was verified on the phone, but the button tap
   itself wasn't tested on-device.
+- 📱 **Locked screen, app killed** *(commit `ca4dd87`)*: the reminder fired on time with
+  the screen locked and the app process killed.
+- 📱 **Native three-question check-in** *(commit `68b6edf`)*: asks "khana khaya?",
+  then mood, then "madad chahiye?", with the screen locked. All three answers were
+  recorded. A distress phrase on any question opened an alert, a plain "madad" was
+  recorded as "needs help: yes" rather than an emergency, no reply closed it quietly, and
+  reopening the app didn't ask again.
 - 🧪 **Not yet on a phone:** a second phone running at the same time (only one device was
-  available), the locked-screen and screen-off reminder, and manual "Le li"/"Baad mein"
-  taps.
+  available), and manual "Le li"/"Baad mein" taps.
 
 ### Family-recorded reminder voices
 - Family records up to 15 seconds per reminder: all medicines, one medicine, or morning or
@@ -54,8 +63,13 @@ force-pushed, which changed the hashes of the 29–30 Nov fixes but not their co
   limits, no video. A phone can only fetch clips for its own elder.
 - The phone caches each clip by version and plays it offline.
 - 🧪 37 backend tests plus Playwright end-to-end tests (record, save, replace, delete,
-  offline playback). Verified against the real backend. **Not yet heard on a real phone**:
-  this landed after the on-device test session.
+  offline playback), verified against the real backend.
+- 📱 **Heard on a real phone** *(commit `ca4dd87`)*: with the app killed and the screen
+  locked, the full-screen reminder fired on time and played the family's cached recording.
+  If the recording is missing or broken, it falls back to the built-in Hindi clip, then
+  text-to-speech. The fallback chain is code-reviewed but not exercised on the phone.
+- 🧪 Not yet on a phone: replacing or deleting a recording and seeing the phone pick up
+  the change. The phone refreshes its copies every 30 minutes.
 
 ### Reliability
 - 🧪 **30-simulated-day soak test:** zero duplicate reminder or escalation steps, zero lost
@@ -110,15 +124,17 @@ by default; Sarvam is used only if the family adds a key.
 **Offline: "What if the internet is down?"**
 📱 The reminder alarm lives on her phone, so it still fires and listens. Her answer is
 queued and sent once, exactly once, when the network returns; we tested this by stopping
-the server mid-reminder. 🧪 Family reminder voices are cached on the phone and play
-offline. That's tested in the browser, not yet on a real phone. Escalation runs on the
+the server mid-reminder. 📱 Family reminder voices are cached on the phone ahead of
+time, and the reminder played the cached recording with the app killed *(commit
+`ca4dd87`)*. Playback never waits for a download. Escalation runs on the
 server, so if her phone is offline the family is still alerted when she doesn't confirm.
 
 **Reliability: "Could it double-remind, or lose a dose?"**
 Every reminder, answer and escalation step has a stable ID, so repeats are ignored. The
 30-simulated-day soak test shows zero duplicates and zero lost doses. 📱 On the phone,
 alarms survive reboots, and a boot crash found in testing was fixed. Honest gaps: deep
-Doze was only partly verified, and the two-phone and locked-screen runs are still to do.
+Doze was only partly verified, the two-phone run is still to do, and each on-phone check
+was a single run on one device.
 
 **Cost: "What does it cost to run?"**
 No paid service is required. Speech recognition runs on the phone, alarms are local, and
@@ -154,6 +170,6 @@ Mummy only with her own recent baseline and suggests a conversation with a docto
 detection itself, so we don't claim it catches falls reliably yet.
 
 **"What isn't done yet?"**
-On a real phone: the two-phone run, the locked-screen reminder, reminder voices, and the
-new colours on the native screens. Real fall detection hasn't been validated, the keyed
+On a real phone: the two-phone run, manual button taps, picking up a replaced or deleted
+reminder voice, and the new colours on the native screens. Real fall detection hasn't been validated, the keyed
 Sarvam/FCM/SMS paths are untested, and multi-household hosting doesn't exist yet.
