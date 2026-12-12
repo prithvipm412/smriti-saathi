@@ -23,3 +23,10 @@ The current local notification action buttons (`smriti_dose`: `confirm`, `snooze
 Capgo 8.6.0 returns string alternatives without confidence scores. The adapter supplies confidence `0` (unknown), matching the backend's acceptance of clear answers at zero confidence.
 
 Native audio is preloaded from APK assets `public/voice/*.mp3`; keep these files when syncing. Dynamic speech uses Hindi (`hi-IN`), rate 0.9. Confirm that stopping audio and recognition settles before another conversation begins on the target phone.
+
+## Optional features
+
+- Added `@capgo/capacitor-audio-recorder` 8.4.1 and `@capacitor/filesystem` 8.1.6 for short server STT retries. Sync both plugins. Recording uses the existing microphone permission, runs in the foreground only, and does not need storage or background microphone permissions. Temporary `.m4a` files are deleted after reading; stale recorder cache files are removed on the next app start. Verify deletion on cancellation and forced process termination.
+- Push stays disabled unless the backend reports `integrations.push.configured: true` **and** the web bundle was built with `VITE_FIREBASE_CONFIGURED=true`. Set that flag only after `google-services.json`, Firebase dependencies and the Gradle Google Services plugin are configured. Use `ic_stat_smriti` for the FCM default icon too. Without both flags, registration is skipped silently and SSE remains active.
+- Server STT stays disabled without `integrations.stt.configured: true`. It asks for a fresh seven-second recording after uncertain recognition, never competes with the recognizer for the microphone, and leaves decisive yes/no/distress alternatives intact. A 404 disables further uploads for the session. The backend must discard uploaded audio after transcription.
+- Summary card reads `/api/summary/today` and refreshes on `daily_summary` SSE.
