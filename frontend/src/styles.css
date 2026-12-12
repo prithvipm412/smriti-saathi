@@ -20,3 +20,17 @@ html{scroll-padding-top:24px}button,a,input,select,textarea{-webkit-tap-highligh
 .elder-screen .demo-float{position:relative;right:auto;bottom:auto;align-self:flex-end;margin-top:16px}
 /* Keep caregiver content clear of side cutouts in landscape WebViews. */
 .dashboard,.setup-page,.privacy-page,.report-page,.demo-page{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+/* Readable text and targets for low vision and touch navigation. */
+.dashboard,.report-page,.privacy-page,.setup-page{font-size:18px}
+.dashboard :is(p,span,small,b,label,input,select,button,a,time,li),.report-page :is(p,span,small,button,a),.setup-page :is(p,span,small,label,input,select,button,a,li){font-size:max(18px,1em)}
+.elder-screen,.game-screen{font-size:28px}
+.elder-screen :is(p,span,small,b,button,a),.game-screen :is(p,span,small,b,button,a){font-size:max(28px,1em);letter-spacing:normal}
+button,a.primary-action,.tabs button,.alert-actions a{min-width:48px;min-height:48px}
+.dashboard :is(small,.eyebrow,.dose-time,.metric-line,.check-row b,.alert-main small),.setting-field,.report-page header p{color:#35435a}
+.elder-screen :is(.elder-date,.elder-state,header,footer){color:#e1e7f2}
+.quick-buttons button,.fallback-buttons button{background:#17603e!important;color:#fff}
+.quick-buttons button+button,.stop-button{background:#9f2525!important;color:#fff}
+.platform-status{max-height:70dvh;overflow:auto;font-size:18px;overflow-wrap:anywhere}
+.elder-screen .platform-status{font-size:28px}
+.platform-status div{min-width:0}.platform-status button,.platform-status a{display:inline-block;padding:12px}
+@media(max-width:600px){.elder-screen header,.game-screen header{flex-wrap:wrap;gap:12px}.elder-clock{font-size:56px}.elder-screen footer{flex-wrap:wrap}.dose-row{grid-template-columns:1fr}.dose-row>.status{grid-column:1}.panel-heading{flex-wrap:wrap;gap:12px}}
