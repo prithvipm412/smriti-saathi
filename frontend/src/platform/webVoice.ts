@@ -45,7 +45,15 @@ async function lineHash(text:string):Promise<string>{
   return Array.from(new Uint8Array(digest)).map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,16);
 }
 
-function playClip(url:string,myEpoch:number):Promise<void>{return new Promise(resolve=>{if(myEpoch!==epoch){resolve();return}const audio=new Audio(url);registerAudio(audio);const done=()=>{unregisterAudio(audio);pendingStops.delete(done);resolve()};pendingStops.add(done);audio.onended=done;audio.onerror=done;void audio.play().catch(done)})}
+function playClip(url:string,myEpoch:number):Promise<void>{return new Promise((resolve,reject)=>{
+  if(myEpoch!==epoch){resolve();return}
+  const audio=new Audio(url);registerAudio(audio);let finished=false;
+  const done=(error?:Error)=>{if(finished)return;finished=true;clearTimeout(timer);audio.pause();unregisterAudio(audio);pendingStops.delete(stop);audio.onended=null;audio.onerror=null;error?reject(error):resolve()};
+  const stop=()=>done();pendingStops.add(stop);
+  const timer=setTimeout(()=>done(new Error('Audio playback timed out')),45000);
+  audio.onended=()=>done();audio.onerror=()=>done(new Error('Audio unavailable'));
+  void audio.play().catch(()=>done(new Error('Audio unavailable')));
+})}
 
 export function unlockAudio(){if(audioUnlocked||!('speechSynthesis'in window))return;audioUnlocked=true;try{const u=new SpeechSynthesisUtterance('');u.volume=0;window.speechSynthesis.speak(u)}catch{/* ignore */}}
 

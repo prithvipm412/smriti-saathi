@@ -30,7 +30,7 @@ export function connectStream(role:'elder'|'caregiver'|'family',onEvent:(e:Strea
   const open=()=>{
     if(stopped)return;
     source?.close();const c=connection();const actual=role==='caregiver'&&c.role==='family'?'family':role;const query=new URLSearchParams({role:actual});if(c.deviceToken)query.set('token',c.deviceToken);source=new EventSource(`${apiUrl('/stream')}?${query}`,{withCredentials:true});
-    for(const event of ['clock','reminder','checkin','game','elder_state','dose_update','checkin_update','alert','alert_update','message','insights_update','schedule_changed','daily_summary'])source.addEventListener(event,e=>{try{emit({event,data:JSON.parse((e as MessageEvent).data)})}catch{}});
+    for(const event of ['clock','reminder','checkin','game','elder_state','dose_update','checkin_update','alert','alert_update','message','insights_update','schedule_changed','daily_summary','voice_updated'])source.addEventListener(event,e=>{try{emit({event,data:JSON.parse((e as MessageEvent).data)})}catch{}});
     source.onerror=()=>{if(c.deviceToken)void api.get('/elder').catch(()=>{});};
   };
   lastEventAt=Date.now();open();watchStale();window.addEventListener('smriti:connection',open);

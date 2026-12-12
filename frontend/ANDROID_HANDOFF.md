@@ -119,3 +119,24 @@ to produce every density/shape Android needs from these four source files.
 ## Final frontend layout review
 
 Phone layouts pass the 360px Playwright checks. Added side safe-area padding for caregiver/setup/report screens. Splash dismissal remains two animation frames after the first route commits; reduced motion is enabled and animations use transform/opacity. Weekly charts remain lazy-loaded (about 109 KB gzip); main bundle is about 101 KB gzip. Cold start, portrait locking, Doze, and native inset behavior still require Mac B's real-device checks. No native identifiers or permissions changed.
+
+## Family reminder voices (2026-12-13)
+
+No existing channel ID, sound resource, plugin, or permission was renamed.
+
+- The family Settings screen records **`audio/webm;codecs=opus`** using WebView `MediaRecorder`, at 64 kbps, stopping automatically after **14.5 seconds**. Ensure the WebView microphone permission bridge grants `getUserMedia` only after the existing `RECORD_AUDIO` permission is granted. Do not substitute fragmented MP4. Uploads use caregiver auth, multipart field `audio`.
+- In the native full-screen reminder, use the schedule item's **`voice_url` first**, then the bundled Sarvam clip, then TTS. Append the device token with `&token=...` to the exact URL (preserve its existing `?v=...`). A missing, failed, corrupt or unsupported recording must silently use the next option. Keep playback and microphone listening serialized; stop the current source before starting another. The JS foreground reminder uses the existing shared conversation controller.
+- Cache by **`voice_version`**, not notification ID. Download during schedule sync, refresh on `voice_updated`/`schedule_changed`, and remove versions no schedule item references. Playback uses the local file and never waits for a network download. Cold-start/offline JS reads its persisted schedule index.
+- JS native cache paths, under Capacitor **`Directory.Data`** (Android app-private files directory):
+  - `reminder-voices/<scope-sha256>/<voice_version>.audio` — raw audio bytes.
+  - `reminder-voices/<scope-sha256>/<voice_version>.mime` — UTF-8 MIME type, e.g. `audio/webm`.
+  - `scope-sha256` is the lowercase SHA-256 hex digest of UTF-8 `encodeURIComponent(serverUrl + '|' + (deviceToken || 'browser'))`. Versions are the contract's first 16 SHA-256 hex characters. Downloads verify their bytes against the URL version before caching.
+- The schedule index is stored via Preferences under `reminder-voice-schedule:<scope>`, where `<scope>` is the same encoded string before hashing. It includes item `kind`, `ref_id`, `voice_url`, and `voice_version`. Web builds instead use Cache Storage named `smriti-reminder-voices-<scope-sha256>`.
+- For the native full-screen implementation, read these files or implement the same version cache contract. Do not change notification channel `smriti_reminders` or sound `reminder_voice`: personalized clips are full-screen/foreground playback, not a replacement for the immutable notification-channel sound.
+- Device validation remains: Opus WebM recording/playback in the target WebView, 14.5-second cutoff, replace/delete propagation, cold launch with no network, and cancellation without overlapping audio.
+
+## Local HTTP server on the phone (2026-12-13)
+
+`serverUrl()` (`src/lib/connection.ts`) now accepts `http://` on native **only** when the hostname is exactly `localhost` or `127.0.0.1` (any port), e.g. `http://localhost:3000` with `adb reverse tcp:3000 tcp:3000`. Everything else on native still needs HTTPS. Look-alikes such as `http://localhost.evil.com`, `http://127.0.0.1.nip.io` and `http://localhost@evil.com` are rejected (see `tests/serverUrl.test.ts`).
+
+`android.allowMixedContent` is **not** set and should stay off. The WebView origin is `https://localhost`, and Chromium treats `http://localhost` / `http://127.0.0.1` as potentially trustworthy, so it does not block them as mixed content. Turning the flag on would allow insecure HTTP to any host. On-device check for Mac B: if Android's cleartext policy (blocked by default from API 28) still blocks `http://localhost:3000`, permit cleartext for `localhost` and `127.0.0.1` only, with a `network_security_config.xml` `<domain-config cleartextTrafficPermitted="true">`. Do not set app-wide `usesCleartextTraffic="true"` or `allowMixedContent`.

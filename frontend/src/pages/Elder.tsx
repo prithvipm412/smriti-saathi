@@ -1,3 +1,4 @@
+import {speakReminder} from '../platform/reminderVoices';
 import {useEffect,useRef,useState} from 'react';
 import {Link,useNavigate} from 'react-router-dom';
 import {motion,useReducedMotion} from 'framer-motion';
@@ -34,6 +35,7 @@ export default function Elder(){
   function auto(run:()=>void){if(paused.current)return;if(isAudioUnlocked())run();else{waiting.current.push(run);setPendingAuto(true)}}
   function enqueue(item:ScheduleItem){auto(()=>runConversation(`${item.kind}:${item.ref_id}`,gen=>item.kind==='dose'?runDose(item.ref_id,item.title,gen):runCheckin(item.ref_id,gen)))}
   useEffect(()=>{
+    void refreshSchedule();
     alive.current=true;let offNet:(()=>void)|undefined;let disposed=false;
     void platform.net.online().then(v=>{if(!disposed)setOnline(v)});void platform.net.onChange(setOnline).then(f=>{if(disposed)f();else offNet=f});
     void api.get<ElderType>('/elder').then(p=>{if(!disposed){personRef.current=p;setPerson(p);paused.current=p.paused;if(p.paused){stop(false);setState('paused')}}}).catch(()=>{});
@@ -41,7 +43,7 @@ export default function Elder(){
     void readStored<Pending|null>(sessionKey(),null).then(async saved=>{if(!saved||disposed||restored.current)return;const queued=await pendingAnswers();if(queued.some(a=>a.idempotency_key===`${saved.key}:answer`)){await storage.remove(sessionKey());return;}if(disposed||restored.current)return;restored.current=true;auto(()=>runConversation(`resume:${saved.prompt}:${saved.refId}`,async gen=>{await runPrompt(saved,gen)}))});
     const close=connectStream('elder',event=>{
       if(event.event==='clock'&&event.data?.virtual_now)setNow(new Date(event.data.virtual_now));
-      if(event.event==='schedule_changed')void refreshSchedule();
+      if((event.event==='schedule_changed'||event.event==='voice_updated'))void refreshSchedule();
       if(event.event==='reminder')enqueue({id:`dose:${event.data.dose_id}`,kind:'dose',ref_id:event.data.dose_id,title:event.data.medicine_name,scheduled_at:new Date().toISOString()});
       if(event.event==='checkin')enqueue({id:`checkin:${event.data.checkin_id}`,kind:'checkin',ref_id:event.data.checkin_id,title:'Check-in',scheduled_at:new Date().toISOString()});
       if(event.event==='game')auto(()=>runConversation('game-nav',async gen=>{if(isCurrentGeneration(gen))navigate('/elder/game')}));
@@ -80,7 +82,10 @@ export default function Elder(){
     if(!active(gen))return null;
     try{await storage.set(sessionKey(),JSON.stringify(p))}catch{setError('Could not save this conversation. Please check phone storage.');return null}
     if(p.deadline)return fallbackButtons(p,gen);
-    setState('speaking');await speak(attempt?p.reprompt:p.question,personRef.current.language);if(!active(gen))return null;
+    setState('speaking');
+    if(!attempt&&(p.prompt==='dose'||p.prompt==='checkin_ate'))await speakReminder(p.prompt==='dose'?'dose':'checkin',p.refId,p.question,personRef.current.language,()=>active(gen));
+    else await speak(attempt?p.reprompt:p.question,personRef.current.language);
+    if(!active(gen))return null;
     setState('listening');if(!platform.speech.supported())return fallbackButtons(p,gen);let alternatives;const listeningAt=Date.now();
     try{if(silences.current>0){silences.current--;throw new Error('no-speech')}alternatives=await listen(personRef.current.language)}catch{
       if(!active(gen))return null;
