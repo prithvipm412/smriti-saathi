@@ -115,3 +115,7 @@ between fonts, worth a visual check either way.
 
 **Mac B: run** `cd frontend && npx @capacitor/assets generate --android`
 to produce every density/shape Android needs from these four source files.
+
+## Final frontend layout review
+
+Phone layouts pass the 360px Playwright checks. Added side safe-area padding for caregiver/setup/report screens. Splash dismissal remains two animation frames after the first route commits; reduced motion is enabled and animations use transform/opacity. Weekly charts remain lazy-loaded (about 109 KB gzip); main bundle is about 101 KB gzip. Cold start, portrait locking, Doze, and native inset behavior still require Mac B's real-device checks. No native identifiers or permissions changed.
