@@ -91,6 +91,15 @@ confirmed via `adb logcat` showing the caught warning instead of a crash),
 and alarms are correctly re-armed once the app is opened (or `BOOT_COMPLETED`
 fires) after unlock.
 
+**Second, independent reboot test (after Part 3 landed):** rebooted again to
+confirm the fix still holds with the fall-detection code added. `adb shell
+getprop sys.boot_completed` → `1`, device uptime ~18 min post-boot. No
+`FATAL EXCEPTION` anywhere in logcat for this boot. `adb shell dumpsys alarm`
+shows 16 `REMINDER_ALARM_FIRE` entries (8 scheduled alarms × 2 lines each in
+this dump's format), with `rtc=` set-times at `2026-12-12 23:59:11` and
+`2026-12-13 00:01:07` — both after this boot, confirming the alarms were
+freshly re-armed on this cold start rather than being stale leftovers.
+
 ### Not yet tested
 - A second physical phone (the handoff doc's two-device matrix) — only one
   device was available this session.

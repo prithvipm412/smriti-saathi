@@ -97,7 +97,6 @@ class ReminderActivity : AppCompatActivity() {
         if (finished) return
         statusView.text = STATUS_LISTENING
         speech.listen { alternatives ->
-            android.util.Log.i(TAG, "fall mode heard: $alternatives")
             if (finished) return@listen
             val text = alternatives.firstOrNull()?.text
             when {
