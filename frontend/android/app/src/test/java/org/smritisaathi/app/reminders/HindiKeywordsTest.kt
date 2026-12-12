@@ -48,3 +48,10 @@ class HindiKeywordsTest {
         for (t in listOf("मदद करो", "बचाओ", "मदद नहीं चाहिए", "नहीं")) assertFalse(t, HindiKeywords.isPlainHelpRequest(t))
     }
 }
+
+class HindiKeywordsSnoozeTest {
+    @Test fun snooze() {
+        for (t in listOf("बाद में", "अभी नहीं, बाद में", "baad mein", "थोड़ी देर में")) assertTrue(t, HindiKeywords.isSnooze(t))
+        for (t in listOf("नहीं", "हां ले ली", "मदद")) assertFalse(t, HindiKeywords.isSnooze(t))
+    }
+}

@@ -226,12 +226,15 @@ class ReminderActivity : AppCompatActivity() {
         AlarmAudioPlayer.speak(this, text, recording) {
             if (finished) return@speak
             statusView.text = STATUS_LISTENING
+            android.util.Log.i(TAG, "dose listening repeated=$hasRepeated")
             speech.listen { alternatives -> onHeard(alternatives) }
         }
     }
 
     private fun onHeard(alternatives: List<RecognizedAlternative>) {
         if (finished) return
+        android.util.Log.i(TAG, "dose heard ${alternatives.size} alternatives")
+        if (org.smritisaathi.app.BuildConfig.DEBUG) android.util.Log.d(TAG, "heard: ${alternatives.firstOrNull()?.text}")
         if (alternatives.isEmpty()) {
             retryOrClose()
             return
@@ -264,6 +267,10 @@ class ReminderActivity : AppCompatActivity() {
     }
 
     private fun actOnIntent(intentValue: String, say: String, transcript: String, latencyMs: Long) {
+        if (org.smritisaathi.app.BuildConfig.DEBUG) android.util.Log.d(TAG, "dose interpret -> $intentValue")
+        // The server reads "baad mein" as "no", which would count as a refused
+        // dose; for a dose it means "remind me later", same as the button.
+        if (intentValue != "distress" && HindiKeywords.isSnooze(transcript)) { finishWithSnooze(); return }
         when (intentValue) {
             "yes" -> finishAsConfirmed(transcript, latencyMs)
             "no" -> finishAsDeclined(transcript, latencyMs)
@@ -279,6 +286,7 @@ class ReminderActivity : AppCompatActivity() {
     private fun actOnLocalFallback(transcript: String, latencyMs: Long) {
         when {
             HindiKeywords.isDistress(transcript) -> finishAsDistress(transcript, latencyMs)
+            HindiKeywords.isSnooze(transcript) -> finishWithSnooze()
             HindiKeywords.isYes(transcript) -> finishAsConfirmed(transcript, latencyMs)
             HindiKeywords.isNo(transcript) -> finishAsDeclined(transcript, latencyMs)
             else -> retryOrClose()

@@ -25,6 +25,7 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
         val item = ReminderItem.fromBundle(intent.extras)
         Log.i(TAG, "parsed item=$item")
         if (item == null) return
+        ReminderAlarmScheduler.clearSnooze(context, item.notificationId)
 
         val activityIntent = Intent(context, ReminderActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)

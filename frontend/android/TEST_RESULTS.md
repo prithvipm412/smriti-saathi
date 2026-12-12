@@ -144,3 +144,36 @@ setting itself (`FallDetectionService.startIfEnabled()` is wired into the
 same try/caught `SmritiApplication.onCreate()` path already verified crash-
 safe in Part 2, but not independently re-tested after a fresh reboot for
 Part 3 specifically).
+
+## 12 s listening window, voice "Le li" / "Baad mein" (2026-12-13, 02:26–03:23)
+
+Build: mob-android + origin/finale `7523fd5`, debug APK, phone paired (not
+reseeded, app not force-stopped). Backend demo mode, clock 1x, settings
+restored after every test (evening 19:00, quiet hours 22:30–06:30).
+
+Change: `NativeSpeech.listen()` now holds a ~12 s window. Google's recognizer
+ends a session after ~3–5 s of silence (`NO_SPEECH_DETECTED`), so a session
+that hears nothing is restarted while the window lasts; the question is
+repeated only once the whole window has passed. `cancel()` also cancels a
+pending restart, so buttons end listening immediately and speech and
+listening never overlap. Applies to every question (dose, check-in, fall).
+
+| # | Test | Result |
+|---|---|---|
+| 1 | Merge origin/finale `7523fd5`, npm ci, build, cap sync, install | **PASS** |
+| 2 | Recognizer restart inside the window (locked, dose:56 03:01) | **PASS** — `NO_SPEECH_DETECTED` at +2.9 s, new session started 170 ms later, still listening (logcat `RecognitionService#onStartListening` twice). |
+| 3 | Three-question check-in by voice, locked, answering after ~6 s | **PARTIAL** — 03:05 check-in:38: "हां" heard by voice and recorded (ate=yes), but the reply came at ~3 s, not 6 s; mood and help were answered by button taps. Runs at 02:30, 02:39, 02:48, 03:17 were also finished by taps within 3–5 s. **A voice reply after 6–12 s has not been observed on the phone yet.** |
+| 4 | Buttons still usable while listening | **PASS** — every tap above ended listening at once and recorded the answer (outbox empty, check-ins completed). |
+| 5 | "Le li" button (dose:48 02:33, dose:58 03:08) | **PASS** — confirmed/yes. |
+| 6 | "Le li" by voice | **PASS (earlier, 02:00 dose:46)** — "ले ली" confirmed. Not repeated in this build: dose:58 was tapped. |
+| 7 | "Baad mein" button (dose:49 02:35) | **PASS** — answer snoozed/no, re-alarm armed for +10 min. |
+| 8 | Snooze alarm survives the app re-syncing | **FAIL → FIXED, not re-verified on phone.** The 02:45 snooze alarm was cancelled when the app reopened: `rescheduleAll()` treated it as stale because Capacitor's store only had the (past) original time. Snoozes are now kept in their own prefs and re-armed by `rescheduleAll()` until they fire. |
+| 9 | "बाद में" by voice | **FAIL → FIXED, not re-verified on phone.** `/interpret` reads "baad mein" as "no", which would record a refused dose. A dose now treats "बाद में / baad mein / थोड़ी देर" as a snooze (distress still wins). Unit test `HindiKeywordsSnoozeTest` passes (7/7 tests). |
+| 10 | Reminder while the phone is unlocked and in use (03:10, 03:20) | **Expected Android behaviour** — the full-screen intent shows as a heads-up notification (`Abort background activity starts`) instead of taking over the screen; tapping it opens the reminder. |
+
+Observed: at 02:52 (dose:52) the phone picked up real nearby speech,
+"नहीं नहीं चल रहा है", and recorded the dose as declined. The microphone
+hears the room, so a nearby conversation can answer a reminder.
+
+Test data left in the DB (no reseed allowed): check-ins 35–39, medicines
+3 and 4 ("Test dawai", "Test dawai do") with their doses.

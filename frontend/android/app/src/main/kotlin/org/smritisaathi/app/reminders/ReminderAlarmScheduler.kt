@@ -26,7 +26,14 @@ object ReminderAlarmScheduler {
     private const val KEY_IDS = "ids"
 
     fun rescheduleAll(context: Context) {
-        val items = NotificationStoreReader.readPendingReminders(context)
+        val stored = NotificationStoreReader.readPendingReminders(context)
+        // A "Baad mein" snooze outlives the original (now past) notification in
+        // Capacitor's store, so it must not be cancelled as stale here; re-arm it
+        // instead, unless the store itself has a later time for that id.
+        val snoozes = pendingSnoozes(context).filter { snooze ->
+            stored.none { it.notificationId == snooze.notificationId && it.atMillis >= snooze.atMillis }
+        }
+        val items = stored.filter { item -> snoozes.none { it.notificationId == item.notificationId } } + snoozes
         val newIds = items.map { it.notificationId }.toSet()
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val oldIds = prefs.getStringSet(KEY_IDS, emptySet())?.mapNotNull { it.toIntOrNull() }?.toSet() ?: emptySet()
@@ -54,8 +61,41 @@ object ReminderAlarmScheduler {
 
     /** Re-schedules the same notification id ~10 minutes later ("Baad mein"), matching nativeReminders.ts's own snooze. */
     fun scheduleSnooze(context: Context, item: ReminderItem, atMillis: Long) {
-        scheduleOne(context, item.copy(atMillis = atMillis))
+        val snoozed = item.copy(atMillis = atMillis)
+        snoozePrefs(context).edit().putString(snoozed.notificationId.toString(), toJson(snoozed)).apply()
+        scheduleOne(context, snoozed)
     }
+
+    /** Called when an alarm fires: a snooze for that id has done its job. */
+    fun clearSnooze(context: Context, notificationId: Int) {
+        snoozePrefs(context).edit().remove(notificationId.toString()).apply()
+    }
+
+    /** Snoozes still in the future (expired ones are dropped). */
+    private fun pendingSnoozes(context: Context): List<ReminderItem> {
+        val prefs = snoozePrefs(context)
+        val now = System.currentTimeMillis()
+        val live = mutableListOf<ReminderItem>()
+        val editor = prefs.edit()
+        for ((key, value) in prefs.all) {
+            val item = (value as? String)?.let { fromJson(it) }
+            if (item == null || item.atMillis <= now) editor.remove(key) else live += item
+        }
+        editor.apply()
+        return live
+    }
+
+    private fun snoozePrefs(context: Context) = context.getSharedPreferences(SNOOZE_PREFS, Context.MODE_PRIVATE)
+
+    private fun toJson(item: ReminderItem) = org.json.JSONObject().apply {
+        put("notificationId", item.notificationId); put("itemId", item.itemId); put("kind", item.kind)
+        put("refId", item.refId); put("title", item.title); put("atMillis", item.atMillis)
+    }.toString()
+
+    private fun fromJson(raw: String): ReminderItem? = try {
+        val j = org.json.JSONObject(raw)
+        ReminderItem(j.getInt("notificationId"), j.getString("itemId"), j.getString("kind"), j.getInt("refId"), j.optString("title"), j.getLong("atMillis"))
+    } catch (e: Exception) { null }
 
     fun cancel(context: Context, notificationId: Int) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -69,5 +109,6 @@ object ReminderAlarmScheduler {
         }
     }
 
+    private const val SNOOZE_PREFS = "smriti_snoozes"
     const val ACTION_FIRE = "org.smritisaathi.app.action.REMINDER_ALARM_FIRE"
 }

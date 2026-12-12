@@ -50,6 +50,14 @@ object HindiKeywords {
         return matchesAny(words, HELP_WORDS) && !matchesAny(words, NO)
     }
 
+    private val SNOOZE = phrases(
+        "baad mein", "baad me", "thodi der", "thodi der mein", "thodi der baad",
+        "बाद में", "बाद मे", "थोड़ी देर", "थोड़ी देर में", "थोड़ी देर बाद",
+    )
+
+    /** "Later" for a dose: a snooze, not a refusal. Distress still wins (checked first by callers). */
+    fun isSnooze(text: String) = matchesAny(words(text), SNOOZE)
+
     fun isNo(text: String) = matchesAny(words(text), NO)
     fun isYes(text: String): Boolean {
         val words = words(text)
