@@ -34,11 +34,11 @@ def _apply_dose_answer(session: Session, dose_id: int, state: str) -> None:
     if state == "confirmed":
         dose.status = "confirmed"
         session.commit()
-        bus.publish(["caregiver"], "dose_update", dose_dict(session, dose, medicine_name))
+        bus.publish(["caregiver", "family"], "dose_update", dose_dict(session, dose, medicine_name))
     elif state == "declined":
         dose.status = "declined"
         session.commit()
-        bus.publish(["caregiver"], "dose_update", dose_dict(session, dose, medicine_name))
+        bus.publish(["caregiver", "family"], "dose_update", dose_dict(session, dose, medicine_name))
         create_alert(
             session, kind="declined_dose", severity="low",
             reason=f"The {medicine_name} was declined.",
@@ -49,12 +49,12 @@ def _apply_dose_answer(session: Session, dose_id: int, state: str) -> None:
         if dose.status == "pending":
             dose.status = "reminded"
             session.commit()
-            bus.publish(["caregiver"], "dose_update", dose_dict(session, dose, medicine_name))
+            bus.publish(["caregiver", "family"], "dose_update", dose_dict(session, dose, medicine_name))
     elif state == "snoozed":
         # "Baad mein": distinct from "declined" — the dose stays exactly as
         # it was (pending/reminded) and the normal ladder keeps ticking.
         # Snoozing never starts the declined-dose escalation.
-        bus.publish(["caregiver"], "dose_update", dose_dict(session, dose, medicine_name))
+        bus.publish(["caregiver", "family"], "dose_update", dose_dict(session, dose, medicine_name))
 
 
 def _apply_checkin_answer(session: Session, checkin_id: int, prompt: str, state: str, value: str | None) -> None:
@@ -67,7 +67,7 @@ def _apply_checkin_answer(session: Session, checkin_id: int, prompt: str, state:
     if checkin.ate is not None and checkin.mood is not None and checkin.needs_help is not None:
         checkin.status = "completed"
     session.commit()
-    bus.publish(["caregiver"], "checkin_update", checkin_dict(checkin))
+    bus.publish(["caregiver", "family"], "checkin_update", checkin_dict(checkin))
 
 
 @router.post("/api/answers")
@@ -95,6 +95,6 @@ def post_answer(body: AnswerBody, session: Session = Depends(get_session)):
         _apply_checkin_answer(session, body.ref_id, body.prompt, body.state, body.value)
 
     if upsert_daily_metric(session, virtual_now(session)):
-        bus.publish(["caregiver"], "insights_update", {})
+        bus.publish(["caregiver", "family"], "insights_update", {})
 
     return {"ok": True, "duplicate": False}

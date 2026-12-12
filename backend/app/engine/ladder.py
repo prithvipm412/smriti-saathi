@@ -68,13 +68,13 @@ def tick_doses(session: Session, now: datetime) -> None:
                 dose.status = "reminded"
                 session.commit()
                 bus.publish(["elder"], "reminder", {"dose_id": dose.id, "medicine_name": medicine_name, "step": "remind_1"})
-                bus.publish(["caregiver"], "dose_update", dose_dict(session, dose, medicine_name))
+                bus.publish(["caregiver", "family"], "dose_update", dose_dict(session, dose, medicine_name))
                 log(session, "system", "dose.remind_1", {"dose_id": dose.id})
 
         if elapsed_min >= REMIND_2_MIN:
             if _try_add_dose_step(session, dose.id, "remind_2", fmt(scheduled + timedelta(minutes=REMIND_2_MIN))):
                 bus.publish(["elder"], "reminder", {"dose_id": dose.id, "medicine_name": medicine_name, "step": "remind_2"})
-                bus.publish(["caregiver"], "dose_update", dose_dict(session, dose, medicine_name))
+                bus.publish(["caregiver", "family"], "dose_update", dose_dict(session, dose, medicine_name))
                 log(session, "system", "dose.remind_2", {"dose_id": dose.id})
 
         if elapsed_min >= ALERT_CAREGIVER_MIN and not in_quiet_hours(settings, now):
@@ -86,7 +86,7 @@ def tick_doses(session: Session, now: datetime) -> None:
                     reason_hi=f"{address} ne {time_str} ki {medicine_name} do reminder ke baad confirm nahi ki.",
                     source_ref_type="dose", source_ref_id=dose.id, first_step="alert_caregiver",
                 )
-                bus.publish(["caregiver"], "dose_update", dose_dict(session, dose, medicine_name))
+                bus.publish(["caregiver", "family"], "dose_update", dose_dict(session, dose, medicine_name))
                 log(session, "system", "dose.alert_caregiver", {"dose_id": dose.id})
 
         alert = (
@@ -99,19 +99,19 @@ def tick_doses(session: Session, now: datetime) -> None:
         if alert is not None and elapsed_min >= SMS_FALLBACK_MIN and alert.status == "open" and not in_quiet_hours(settings, now):
             if _try_add_alert_step(session, alert.id, "sms_fallback", fmt(now)):
                 notify_contact(session, "primary", f"Reminder: {medicine_name} still not confirmed for {address}.")
-                bus.publish(["caregiver"], "alert_update", alert_dict(session, alert))
+                bus.publish(["caregiver", "family"], "alert_update", alert_dict(session, alert))
                 log(session, "system", "dose.sms_fallback", {"dose_id": dose.id, "alert_id": alert.id})
 
         if alert is not None and elapsed_min >= ALERT_BACKUP_MIN and not in_quiet_hours(settings, now):
             if _try_add_alert_step(session, alert.id, "alert_backup", fmt(scheduled + timedelta(minutes=ALERT_BACKUP_MIN))):
                 notify_contact(session, "backup", f"{medicine_name} still not confirmed for {address}.")
-                bus.publish(["caregiver"], "alert_update", alert_dict(session, alert))
+                bus.publish(["caregiver", "family"], "alert_update", alert_dict(session, alert))
                 log(session, "system", "dose.alert_backup", {"dose_id": dose.id, "alert_id": alert.id})
 
         if elapsed_min >= MISSED_MIN and dose.status not in ("confirmed", "declined"):
             dose.status = "missed"
             session.commit()
-            bus.publish(["caregiver"], "dose_update", dose_dict(session, dose, medicine_name))
+            bus.publish(["caregiver", "family"], "dose_update", dose_dict(session, dose, medicine_name))
             log(session, "system", "dose.missed", {"dose_id": dose.id})
 
 
@@ -148,7 +148,7 @@ def tick_checkins(session: Session, now: datetime) -> None:
         if elapsed_min >= CHECKIN_REMIND_MIN:
             if _try_add_checkin_step(session, checkin.id, "remind", fmt(scheduled)):
                 bus.publish(["elder"], "checkin", {"checkin_id": checkin.id, "slot": checkin.slot})
-                bus.publish(["caregiver"], "checkin_update", checkin_dict(checkin))
+                bus.publish(["caregiver", "family"], "checkin_update", checkin_dict(checkin))
                 log(session, "system", "checkin.remind", {"checkin_id": checkin.id})
 
         if elapsed_min >= CHECKIN_FALLBACK_MIN and checkin.status == "pending" and not in_quiet_hours(settings, now):
@@ -162,5 +162,5 @@ def tick_checkins(session: Session, now: datetime) -> None:
                 reason_hi=f"{address} ne {checkin.slot} check-in ka jawab nahi diya.",
                 source_ref_type="checkin", source_ref_id=checkin.id, first_step="alert_caregiver",
             )
-            bus.publish(["caregiver"], "checkin_update", checkin_dict(checkin))
+            bus.publish(["caregiver", "family"], "checkin_update", checkin_dict(checkin))
             log(session, "system", "checkin.missed", {"checkin_id": checkin.id})
