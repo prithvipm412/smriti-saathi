@@ -31,6 +31,7 @@ data class ReminderItem(
         return try {
             val json = JSONObject(raw)
             if (json.optString("channelId") != "smriti_reminders") return null
+            if (json.optBoolean("cancelled", false)) return null
             val extra = json.optJSONObject("extra") ?: return null
             if (!extra.optBoolean("smriti", false)) return null
             val item = extra.optJSONObject("item") ?: return null

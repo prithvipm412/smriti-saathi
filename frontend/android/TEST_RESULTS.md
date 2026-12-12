@@ -24,7 +24,82 @@ Non-fatal issues found during this pass (not blocking, logged for Mac A in
 error, and a `Filesystem.readdir` error on first launch for a cache dir that
 doesn't exist yet.
 
-Remaining rows of the section 6 matrix (reminder-while-locked, no-answer
-escalation, reboot, airplane mode, distress phrase, Doze, 30-minute
-profiling, etc.) are recorded below as Part 2/3 land, since most of them
-exercise the native reminder pipeline that doesn't exist until then.
+## Part 2 — native reminder pipeline
+
+All tests below fire a real `AlarmManager.setAlarmClock()` alarm a short time
+in the future (not a simulated broadcast — `adb shell am broadcast -n` to a
+non-exported receiver is silently dropped by this device's broadcast
+security policy, confirmed separately; this is a device/OS restriction, not
+an app bug, and isn't how reminders actually fire in production). The test
+entry is injected directly into Capacitor's own `NOTIFICATION_STORE`
+SharedPreferences file (the same store `ReminderAlarmScheduler` reads in
+production), then the app process is restarted so it re-reads it — this
+exercises the exact same code path a real dose/check-in reminder does.
+
+| # | Test | Result |
+|---|---|---|
+| 2 | Alarm fires on time → `ReminderActivity` opens full-screen, beige/cherry-red, speaks the prompt, listens automatically | **PASS** — confirmed via screenshot + logcat (`startActivity succeeded`) and `dumpsys window` focus. |
+| 3 | Full voice round trip: TTS → on-device speech recognition → `POST /api/interpret` → `POST /api/answers` | **PASS** — real recognized transcript "ले ली" correctly interpreted as `confirmed`/`yes` by the backend; verified in `backend/data/smriti.db`'s `answers` table (`idempotency_key`, `state`, `transcript`, `latency_ms` all populated correctly). |
+| 4 | "heard" posted immediately, final state posted once resolved (both idempotent) | **PASS** — two distinct idempotency keys per reminder, both land as separate rows, no duplicates. |
+| 5 | No speech heard → repeats prompt once → no speech again → closes quietly (no further POST) | **PASS** — observed `ReminderActivity` closing itself ~13–20s after opening with no manual input, focus returning to whatever was foregrounded before. |
+| 6 | "Le li ✅" / "Baad mein ⏰" buttons remain visible and tappable as a fallback the whole time | **PASS** (visual — see screenshot; manual tap path shares the same answer-posting code as voice, not separately exercised live). |
+| 7 | Backend unreachable when a reminder fires → answer is queued, not lost | **PASS** — backend process paused (`kill -STOP`) during a test alarm; the "heard" answer appeared in `smriti_answer_outbox` SharedPreferences instead of being posted. |
+| 8 | Queued answer is sent automatically once connectivity returns, without duplicating | **PASS** — backend resumed (`kill -CONT`); `AnswerWorker`'s `NetworkType.CONNECTED`-constrained `WorkManager` job drained the outbox (`smriti_answer_outbox` back to empty `<map />`) within its retry window, and the row appeared in `answers` with the exact idempotency key that had been queued. |
+| 9 | Doze: alarm still fires while idle | **PARTIAL PASS** — the device would not enter true deep IDLE over USB while charging (a known adb/OEM limitation, not app-specific); however `dumpsys alarm`'s dedicated "Next wake from idle" slot confirmed the alarm is correctly classified as Doze-exempt (consequence of `setAlarmClock()`), and it fired exactly on time regardless. |
+| 10 | Reboot: alarms are re-armed afterward | **PASS after a fix** — see bug below. After the fix, all 5 real scheduled reminders were present in `dumpsys alarm` again after a full `adb reboot`, without re-opening the app manually beyond the first post-reboot launch. |
+
+### Bug found and fixed during testing: boot crash
+
+First reboot test **crashed the app on every cold start** with:
+```
+FATAL EXCEPTION: pool-4-thread-1
+java.lang.IllegalStateException: SharedPreferences in credential encrypted
+storage are not available until after user (id 0) is unlocked
+  at ... NotificationStoreReader.readPendingReminders
+  at ... ReminderAlarmScheduler.rescheduleAll
+  at ... SmritiApplication.onCreate$lambda$0
+```
+Root cause: `BootReceiver` listened for both `BOOT_COMPLETED` and
+`LOCKED_BOOT_COMPLETED`. The latter fires in Direct Boot mode, before the
+user's first unlock after a reboot, when only device-protected storage is
+available — but the reminder schedule lives in default (credential-encrypted)
+`SharedPreferences`, which throws instead of returning empty at that point.
+Because `Application.onCreate()` runs before any receiver's `onReceive()`,
+the exception happened during process start itself and took the whole app
+down — an uncaught exception kills the process on *any* thread, not just
+main.
+
+Fix (both applied, intentionally redundant):
+1. `BootReceiver` now only declares `BOOT_COMPLETED` (manifest and code),
+   which fires after the user's first unlock — by which point default
+   SharedPreferences are available. `LOCKED_BOOT_COMPLETED` was never
+   actually usable here anyway, since the schedule itself can't be read
+   that early regardless of which broadcast triggers the attempt.
+2. The background reschedule work in both `SmritiApplication.onCreate()`
+   and `MainActivity.onResume()` is now wrapped in try/catch, logging a
+   warning instead of propagating — a backstop against *any* future
+   unexpected exception in this path, not just this specific one, since
+   this path runs unattended and must never be allowed to crash the app a
+   family member depends on.
+
+Re-tested after the fix: a full `adb reboot` no longer crashes the app (even
+though some *other* early-boot trigger — almost certainly one of the
+`androidx.work` library's own declared boot receivers, which starts our
+process regardless of what our own manifest declares — still invokes
+`SmritiApplication.onCreate()` before unlock; this is now caught and logged,
+confirmed via `adb logcat` showing the caught warning instead of a crash),
+and alarms are correctly re-armed once the app is opened (or `BOOT_COMPLETED`
+fires) after unlock.
+
+### Not yet tested
+- A second physical phone (the handoff doc's two-device matrix) — only one
+  device was available this session.
+- Manual "Le li"/"Baad mein" button taps specifically (the voice path was
+  exercised live instead; both call the same `AnswerOutbox.submit`, so this
+  is lower-risk, but not independently verified on-device).
+- Full screen-off + locked-screen variant specifically (tests above ran
+  with the screen on/unlocked for observability); the `showWhenLocked` /
+  `turnScreenOn` flags are standard, documented API and were not altered
+  from their usual behavior.
+
+Part 3 (fall detection) test rows will be added once that work lands.

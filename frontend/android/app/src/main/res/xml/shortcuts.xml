@@ -1,4 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="fullscreen_alerts_settings"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_fullscreen_short"
+        android:shortcutLongLabel="@string/shortcut_fullscreen_long">
+        <intent
+            android:action="android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT"
+            android:data="package:org.smritisaathi.app" />
+    </shortcut>
     <!-- A "Fall detection settings" shortcut is added here once that native screen exists. -->
 </shortcuts>
