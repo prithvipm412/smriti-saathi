@@ -10,7 +10,7 @@ export const test=base.extend<{h:Harness}>({h:async({page},use)=>{
     const sources=new Set<EventTarget>();
     w.__streamUrls=[];
     class FakeSource extends EventTarget{url:string;constructor(url:string){super();this.url=url;w.__streamUrls.push(url);sources.add(this)}close(){sources.delete(this)}}
-    w.EventSource=FakeSource;
+    if(!location.search.includes('real-stream'))w.EventSource=FakeSource;
     w.__emit=(event:string,data:any)=>{sources.forEach(s=>s.dispatchEvent(new MessageEvent(event,{data:JSON.stringify(data)})))};
     let rejectListen:((e:Error)=>void)|undefined;let resolveListen:((x:any)=>void)|undefined;
     w.__reply=(value:any)=>{if(resolveListen){const fn=resolveListen;resolveListen=undefined;rejectListen=undefined;value===null?fn([]):fn(Array.isArray(value)?value:[{text:value,confidence:0}])}else w.__replies.push(value)};
@@ -21,6 +21,7 @@ export const test=base.extend<{h:Harness}>({h:async({page},use)=>{
   await page.route('**/api/**',async route=>{
     const req=route.request(),path=new URL(req.url()).pathname.replace('/api',''),body=req.postDataJSON();h.requests.push({path,headers:req.headers()});
     const json=(value:unknown,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(value)});
+    if(path==='/stream')return route.fulfill({status:200,contentType:'text/event-stream',body:''});
     if(h.offline&&path!=='/health')return route.abort('internetdisconnected');
     if(h.unauthorized&&path==='/elder')return json({detail:'device not paired'},401);
     if(path==='/health')return json({status:'ok',app_mode:h.mode,speed:1,virtual_now:new Date().toISOString(),setup_required:h.mode==='home'});
