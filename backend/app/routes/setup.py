@@ -1,15 +1,21 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from ..auth import get_current_caregiver
 from ..clock import fmt, virtual_now
 from ..db import get_session
-from ..models import Caregiver, Consent, Contact, Elder, Medicine, Settings
+from ..models import Caregiver, Consent, Contact, Device, Elder, Medicine, Settings
 from ..audit import log
 from ..schedule_version import bump_schedule_version
 
 router = APIRouter()
+
+
+class ElderInput(BaseModel):
+    name: str
+    address_term: str
+    language: str
 
 
 class MedicineInput(BaseModel):
@@ -34,41 +40,59 @@ class QuietHoursInput(BaseModel):
     end: str
 
 
+class ConsentInput(BaseModel):
+    given: bool
+    method: str
+
+
 class SetupBody(BaseModel):
-    elder_name: str
-    address_term: str
-    language: str
+    elder: ElderInput
     medicines: list[MedicineInput]
     checkin_times: CheckinTimesInput
     quiet_hours: QuietHoursInput
     contacts: list[ContactInput]
-    consent_given: bool
+    consent: ConsentInput
 
 
 @router.post("/api/setup")
 def run_setup(
     body: SetupBody,
+    request: Request,
     session: Session = Depends(get_session),
     caregiver: Caregiver = Depends(get_current_caregiver),
 ):
-    if session.query(Elder).first() is not None:
-        raise HTTPException(status_code=409, detail="household is already set up")
+    # Safe to retry (network drop, duplicate tap) up until a phone has
+    # actually paired to this household: each call atomically replaces the
+    # draft rather than appending to it, so retries never duplicate
+    # medicines/contacts. Once a device is paired, setup is locked to avoid
+    # wiping a live household by mistake.
+    if session.query(Device).first() is not None:
+        raise HTTPException(status_code=409, detail="household already has a paired device")
 
     now = virtual_now(session)
 
-    elder = Elder(
-        name=body.elder_name,
-        address_term=body.address_term,
-        language=body.language,
-        photo_url=None,
-        paused=False,
-        consent_given=body.consent_given,
-    )
-    session.add(elder)
+    elder = session.query(Elder).first()
+    if elder is None:
+        elder = Elder(
+            name=body.elder.name,
+            address_term=body.elder.address_term,
+            language=body.elder.language,
+            photo_url=None,
+            paused=False,
+            consent_given=body.consent.given,
+        )
+        session.add(elder)
+    else:
+        elder.name = body.elder.name
+        elder.address_term = body.elder.address_term
+        elder.language = body.elder.language
+        elder.consent_given = body.consent.given
 
+    session.query(Medicine).delete()
     for med in body.medicines:
         session.add(Medicine(name=med.name, times=med.times, active=True))
 
+    session.query(Contact).delete()
     for contact in body.contacts:
         session.add(Contact(name=contact.name, relation=contact.relation, phone=contact.phone, role=contact.role))
 
@@ -77,13 +101,16 @@ def run_setup(
     settings.checkin_evening = body.checkin_times.evening
     settings.quiet_start = body.quiet_hours.start
     settings.quiet_end = body.quiet_hours.end
-    settings.address_term = body.address_term
-    settings.language = body.language
+    settings.address_term = body.elder.address_term
+    settings.language = body.elder.language
     session.add(settings)
 
-    session.add(Consent(given=body.consent_given, method="button", at=fmt(now)))
+    session.add(Consent(given=body.consent.given, method=body.consent.method, at=fmt(now)))
 
     session.commit()
-    log(session, actor="caregiver", action="setup.complete", details={"caregiver_id": caregiver.id})
+    log(session, actor="caregiver", action="setup.complete", details={
+        "caregiver_id": caregiver.id,
+        "paired_device_id": getattr(request.state, "paired_device_id", None),
+    })
     bump_schedule_version(session)
     return {"ok": True}

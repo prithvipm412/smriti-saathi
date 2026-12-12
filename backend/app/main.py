@@ -58,6 +58,11 @@ app.add_middleware(
     allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
+    # "*" already covers the custom X-Device-Token header a paired
+    # caregiver/family phone sends alongside its caregiver bearer/cookie
+    # (see auth.get_current_caregiver) — Access-Control-Allow-Headers: *
+    # is permitted together with credentials per the Fetch spec, unlike
+    # Allow-Origin/Allow-Methods.
     allow_headers=["*"],
 )
 

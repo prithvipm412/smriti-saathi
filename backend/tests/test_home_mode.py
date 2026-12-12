@@ -69,7 +69,7 @@ with SessionLocal() as session:
     assert "DEVICE=0" in result.stdout
 
 
-def test_home_mode_setup_wizard_creates_household_once():
+def test_home_mode_setup_wizard_is_retry_safe_until_a_device_pairs():
     result = _run(
         """
 from fastapi.testclient import TestClient
@@ -82,27 +82,53 @@ token = client.post("/api/auth/login", json={"email": "a@b.com", "password": "pa
 headers = {"Authorization": f"Bearer {token}"}
 
 body = {
-    "elder_name": "Shanti Sharma",
-    "address_term": "Mummy",
-    "language": "hi-IN",
+    "elder": {"name": "Shanti Sharma", "address_term": "Mummy", "language": "hi-IN"},
     "medicines": [{"name": "BP ki dawai", "times": ["09:00"]}],
     "checkin_times": {"morning": "09:30", "evening": "19:00"},
     "quiet_hours": {"start": "22:30", "end": "06:30"},
     "contacts": [{"name": "Rohan", "relation": "beta", "phone": "+911234", "role": "primary"}],
-    "consent_given": True,
+    "consent": {"given": True, "method": "button"},
 }
 r = client.post("/api/setup", json=body, headers=headers)
 print("SETUP_STATUS=" + str(r.status_code))
 
+# A retry before any device is paired must succeed again, replacing the
+# draft rather than duplicating it.
 r2 = client.post("/api/setup", json=body, headers=headers)
-print("SECOND_SETUP_STATUS=" + str(r2.status_code))
+print("RETRY_SETUP_STATUS=" + str(r2.status_code))
+
+meds = client.get("/api/medicines").json()
+print("MEDICINE_COUNT=" + str(len(meds)))
 
 r3 = client.get("/api/elder")
 print("ELDER_NAME=" + r3.json()["name"])
+
+# Once a device has paired, setup locks to avoid wiping a live household.
+code = client.post("/api/pair/start", headers=headers).json()["code"]
+client.post("/api/pair/claim", json={"code": code, "role": "elder", "device_name": "Pixel"})
+r4 = client.post("/api/setup", json=body, headers=headers)
+print("AFTER_PAIR_SETUP_STATUS=" + str(r4.status_code))
 """,
         app_mode="home",
     )
     assert result.returncode == 0, result.stderr
     assert "SETUP_STATUS=200" in result.stdout
-    assert "SECOND_SETUP_STATUS=409" in result.stdout
+    assert "RETRY_SETUP_STATUS=200" in result.stdout
+    assert "MEDICINE_COUNT=1" in result.stdout
     assert "ELDER_NAME=Shanti Sharma" in result.stdout
+    assert "AFTER_PAIR_SETUP_STATUS=409" in result.stdout
+
+
+def test_summary_requires_auth_in_home_mode():
+    result = _run(
+        """
+from fastapi.testclient import TestClient
+from app.main import app
+client = TestClient(app)
+r = client.get("/api/summary/today")
+print("STATUS=" + str(r.status_code))
+""",
+        app_mode="home",
+    )
+    assert result.returncode == 0, result.stderr
+    assert "STATUS=401" in result.stdout

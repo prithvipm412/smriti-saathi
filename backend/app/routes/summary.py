@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from ..auth import get_current_device_or_caregiver
+from ..auth import get_current_device_or_caregiver_in_home_mode
 from ..db import get_session
 from ..clock import virtual_now, fmt
 from ..models import DailySummary
@@ -10,7 +10,10 @@ router = APIRouter()
 
 
 @router.get("/api/summary/today")
-def summary_today(session: Session = Depends(get_session), _requester=Depends(get_current_device_or_caregiver)):
+def summary_today(
+    session: Session = Depends(get_session),
+    _requester=Depends(get_current_device_or_caregiver_in_home_mode),
+):
     now = virtual_now(session)
     date_str = now.date().isoformat()
     row = session.query(DailySummary).filter(DailySummary.date == date_str).first()

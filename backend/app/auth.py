@@ -5,7 +5,7 @@ import bcrypt
 from fastapi import Depends, Header, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from .config import CAREGIVER_TOKEN_PREFIX, DEVICE_TOKEN_PREFIX
+from .config import APP_MODE, CAREGIVER_TOKEN_PREFIX, DEVICE_TOKEN_PREFIX
 from .db import get_session
 from .models import Caregiver, CaregiverToken, Device
 
@@ -67,6 +67,7 @@ def get_current_caregiver(
     request: Request,
     session: Session = Depends(get_session),
     authorization: str | None = Header(default=None),
+    x_device_token: str | None = Header(default=None, alias="X-Device-Token"),
 ) -> Caregiver:
     token = _bearer_token(authorization) or request.cookies.get("ss_session")
     if not token:
@@ -81,6 +82,20 @@ def get_current_caregiver(
     caregiver = session.get(Caregiver, row.caregiver_id)
     if caregiver is None:
         raise HTTPException(status_code=401, detail="not authenticated")
+
+    # Optional: a paired caregiver/family phone identifies itself alongside
+    # its caregiver login via X-Device-Token. Auth is still the caregiver
+    # bearer/cookie above; this is purely so audit logs can say which device
+    # made the request. An absent or unrecognized token is not an error.
+    request.state.paired_device_id = None
+    if x_device_token:
+        device = (
+            session.query(Device)
+            .filter(Device.token == x_device_token, Device.revoked == False)  # noqa: E712
+            .first()
+        )
+        request.state.paired_device_id = device.id if device else None
+
     return caregiver
 
 
@@ -142,3 +157,19 @@ def get_current_device_or_caregiver(
                 return caregiver
 
     raise HTTPException(status_code=401, detail="not authenticated")
+
+
+def get_current_device_or_caregiver_in_home_mode(
+    request: Request,
+    session: Session = Depends(get_session),
+    authorization: str | None = Header(default=None),
+    token: str | None = None,
+) -> Device | Caregiver | None:
+    """Same as get_current_device_or_caregiver, but only enforced in home
+    mode — matching GET /api/stream's _authorized(). Demo mode has exactly
+    one household and no real pairing boundary to protect, and the plain web
+    demo never pairs a device or logs in a caregiver at all, so routes using
+    this (e.g. /api/summary/today) must stay reachable there."""
+    if APP_MODE != "home":
+        return None
+    return get_current_device_or_caregiver(request, session, authorization, token)
