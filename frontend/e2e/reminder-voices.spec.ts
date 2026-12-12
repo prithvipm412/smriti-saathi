@@ -34,6 +34,8 @@ test('elder caches versioned audio, plays offline and refreshes on voice_updated
   await page.addInitScript(()=>{(window as any).__familyPlays=0; (window as any).__SMRITI_PLATFORM__.voice.playUrl=async()=>{(window as any).__familyPlays++}});
   await page.route('**/api/schedule?**',r=>offline?r.abort():r.fulfill({contentType:'application/json',body:JSON.stringify({schedule_version:1,items:[{id:'dose:42',kind:'dose',ref_id:42,title:'BP ki dawai',scheduled_at:new Date().toISOString(),voice_url:deleted?null:`/api/reminder-voices/3/audio?v=${version()}`,voice_version:deleted?null:version()}]})}));
   await page.route('**/api/reminder-voices/3/audio?**',async r=>{downloads++;expect(new URL(r.request().url()).searchParams.get('token')).toBe('dt_demo_elder');await r.fulfill({contentType:'audio/webm',body:contents})});
+  // The idle "Baat karein" pulse never settles, so Playwright can't click it; the app honours reduced motion.
+  await page.emulateMedia({reducedMotion:'reduce'});
   await page.goto('/elder');
   const cached=()=>page.evaluate(async()=>{const names=(await caches.keys()).filter(n=>n.startsWith('smriti-reminder-voices-'));const urls=await Promise.all(names.map(async n=>(await (await caches.open(n)).keys()).map(r=>r.url)));return urls.flat()});
   await expect.poll(cached).toEqual([expect.stringContaining(version())]);expect(downloads).toBe(1);
