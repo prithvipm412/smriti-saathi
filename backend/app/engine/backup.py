@@ -1,12 +1,14 @@
 import asyncio
 import sqlite3
-import traceback
 from datetime import date
 
 from ..config import BACKUPS_DIR, DB_PATH
+from ..logging_setup import get_logger
 
 CHECK_INTERVAL_SECONDS = 3600
 KEEP_DAYS = 14
+
+_logger = get_logger("smriti.engine.backup")
 
 
 def backup_once() -> None:
@@ -20,6 +22,7 @@ def backup_once() -> None:
     finally:
         src_conn.close()
         dest_conn.close()
+    _logger.info("backed up database to %s", dest)
     _prune_old_backups()
 
 
@@ -35,5 +38,5 @@ async def run_backup_loop() -> None:
         try:
             backup_once()
         except Exception:
-            traceback.print_exc()
+            _logger.exception("daily backup failed")
         await asyncio.sleep(CHECK_INTERVAL_SECONDS)

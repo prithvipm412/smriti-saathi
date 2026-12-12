@@ -7,10 +7,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from .db import Base, engine, SessionLocal
+from .db import SessionLocal
 from .config import FRONTEND_DIST_CANDIDATES, APP_MODE
 from .events import bus
+from .logging_setup import setup_logging, get_logger
+from .migrate import run_migrations
 from .seed import seed_if_empty
+
+setup_logging()
+_logger = get_logger("smriti.main")
 from .routes import (
     health, elder, medicines, settings as settings_routes, contacts, family, today,
     interpret, stream, answers, distress, demo, alerts, audit as audit_routes,
@@ -20,7 +25,8 @@ from .routes import (
 from .engine.loop import run_forever
 from .engine.backup import run_backup_loop
 
-Base.metadata.create_all(bind=engine)
+run_migrations()
+_logger.info("migrations applied, app_mode=%s", APP_MODE)
 
 if APP_MODE == "demo":
     with SessionLocal() as _session:

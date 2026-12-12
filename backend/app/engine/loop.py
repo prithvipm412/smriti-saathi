@@ -1,10 +1,12 @@
 import asyncio
-import traceback
 
 from ..db import SessionLocal
+from ..logging_setup import get_logger
 from .tick import tick
 
 TICK_SECONDS = 5
+
+_logger = get_logger("smriti.engine.loop")
 
 
 async def run_forever() -> None:
@@ -13,5 +15,5 @@ async def run_forever() -> None:
             with SessionLocal() as session:
                 tick(session)
         except Exception:
-            traceback.print_exc()
+            _logger.exception("engine tick failed")
         await asyncio.sleep(TICK_SECONDS)
