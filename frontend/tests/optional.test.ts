@@ -19,3 +19,6 @@ test('uncertain speech records and uploads when server STT is available',async()
 test('unconfigured STT leaves native alternatives intact without recording',async()=>{
  f.get.mockResolvedValue({stt:{configured:false}});const {improveRecognition}=await import('../src/platform/serverSpeech');const items=[{text:'uncertain',confidence:.1}];expect(await improveRecognition(items,vi.fn())).toBe(items);expect(f.record).not.toHaveBeenCalled();
 });
+test('STT 404 disables subsequent recording attempts',async()=>{
+ f.get.mockResolvedValue({stt:{configured:true}});f.record.mockResolvedValue(new Blob(['audio']));const {ApiError}=await import('../src/lib/api');f.post.mockRejectedValue(new ApiError(404));const {improveRecognition}=await import('../src/platform/serverSpeech');const items=[{text:'uncertain',confidence:.1}];await improveRecognition(items,vi.fn());await improveRecognition(items,vi.fn());expect(f.record).toHaveBeenCalledTimes(1);
+});
