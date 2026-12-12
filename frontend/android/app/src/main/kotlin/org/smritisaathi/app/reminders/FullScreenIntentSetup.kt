@@ -44,6 +44,7 @@ object FullScreenIntentSetup {
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(context.applicationInfo.icon)
+            .setColor(androidx.core.content.ContextCompat.getColor(context, org.smritisaathi.app.R.color.reminder_accent))
             .setContentTitle("Reminder screen ke liye ek step baaki")
             .setContentText("Full-screen par dikhne ke liye yahan tap karein / Tap to allow full-screen reminders")
             .setStyle(NotificationCompat.BigTextStyle().bigText(

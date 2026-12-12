@@ -49,10 +49,10 @@
             android:layout_height="96dp"
             android:layout_weight="1"
             android:layout_marginEnd="12dp"
-            android:backgroundTint="@color/reminder_accent"
-            android:textColor="#FFFFFF"
+            android:backgroundTint="@color/reminder_button"
+            android:textColor="@color/reminder_button_text"
             android:textSize="24sp"
-            android:textStyle="bold"
+            android:textStyle="bold|italic"
             android:text="Le li ✅" />
 
         <Button
@@ -62,9 +62,9 @@
             android:layout_weight="1"
             android:layout_marginStart="12dp"
             android:backgroundTint="#FFFFFF"
-            android:textColor="@color/reminder_accent"
+            android:textColor="@color/reminder_button"
             android:textSize="24sp"
-            android:textStyle="bold"
+            android:textStyle="bold|italic"
             android:text="Baad mein ⏰" />
 
         <!-- Third choice, only for the check-in mood question (Achha/Theek/Udaas). -->
@@ -75,9 +75,9 @@
             android:layout_weight="1"
             android:layout_marginStart="12dp"
             android:backgroundTint="#FFFFFF"
-            android:textColor="@color/reminder_accent"
+            android:textColor="@color/reminder_button"
             android:textSize="24sp"
-            android:textStyle="bold"
+            android:textStyle="bold|italic"
             android:visibility="gone" />
     </LinearLayout>
 </LinearLayout>

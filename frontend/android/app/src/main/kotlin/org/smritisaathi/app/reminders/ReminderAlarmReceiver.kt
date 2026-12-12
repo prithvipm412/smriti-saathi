@@ -59,6 +59,7 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
             .setContentTitle("Smriti Saathi")
             .setContentText(item.title)
             .setSmallIcon(resolveSmallIcon(context))
+            .setColor(androidx.core.content.ContextCompat.getColor(context, org.smritisaathi.app.R.color.reminder_accent))
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setFullScreenIntent(fullScreenPendingIntent, true)
