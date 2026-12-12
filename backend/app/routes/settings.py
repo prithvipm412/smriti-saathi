@@ -1,14 +1,19 @@
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from sqlalchemy.orm import Session
 
+from ..auth import get_current_caregiver_in_home_mode
 from ..db import get_session
 from ..models import Settings, Elder
 from ..serializers import settings_dict
 from ..audit import log
 from ..schedule_version import bump_schedule_version
+from ..validation import validate_hhmm
 
 router = APIRouter()
+
+VALID_SENSITIVITY = {"low", "normal", "high"}
+VALID_LANGUAGE = {"hi-IN", "en-IN"}
 
 
 def _get_settings(session: Session) -> Settings:
@@ -29,10 +34,20 @@ class CheckinTimes(BaseModel):
     morning: str
     evening: str
 
+    @field_validator("morning", "evening")
+    @classmethod
+    def _valid_time(cls, v: str) -> str:
+        return validate_hhmm(v)
+
 
 class QuietHours(BaseModel):
     start: str
     end: str
+
+    @field_validator("start", "end")
+    @classmethod
+    def _valid_time(cls, v: str) -> str:
+        return validate_hhmm(v)
 
 
 class SettingsBody(BaseModel):
@@ -42,9 +57,35 @@ class SettingsBody(BaseModel):
     address_term: str
     language: str
 
+    @field_validator("sensitivity")
+    @classmethod
+    def _valid_sensitivity(cls, v: str) -> str:
+        if v not in VALID_SENSITIVITY:
+            raise ValueError(f"sensitivity must be one of {sorted(VALID_SENSITIVITY)}")
+        return v
+
+    @field_validator("language")
+    @classmethod
+    def _valid_language(cls, v: str) -> str:
+        if v not in VALID_LANGUAGE:
+            raise ValueError(f"language must be one of {sorted(VALID_LANGUAGE)}")
+        return v
+
+    @field_validator("address_term")
+    @classmethod
+    def _address_term_not_blank(cls, v: str) -> str:
+        v = v.strip()
+        if not v or len(v) > 100:
+            raise ValueError("address_term must be 1-100 characters")
+        return v
+
 
 @router.put("/api/settings")
-def update_settings(body: SettingsBody, session: Session = Depends(get_session)):
+def update_settings(
+    body: SettingsBody,
+    session: Session = Depends(get_session),
+    _caregiver=Depends(get_current_caregiver_in_home_mode),
+):
     s = _get_settings(session)
     times_changed = s.checkin_morning != body.checkin_times.morning or s.checkin_evening != body.checkin_times.evening
     s.checkin_morning = body.checkin_times.morning

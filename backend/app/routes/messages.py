@@ -2,12 +2,14 @@ from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile, File
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
+from ..auth import get_current_caregiver_in_home_mode
 from ..db import get_session
 from ..clock import fmt, virtual_now
 from ..config import MESSAGES_DIR
 from ..models import VoiceMessage
 from ..audit import log
 from ..events import bus
+from ..uploads import AUDIO_EXTENSIONS, read_upload_within_limit, safe_extension
 
 router = APIRouter()
 
@@ -42,15 +44,21 @@ async def create_message(
     from_name: str = Form(...),
     duration_s: int = Form(default=0),
     session: Session = Depends(get_session),
+    _caregiver=Depends(get_current_caregiver_in_home_mode),
 ):
+    from_name = from_name.strip()[:200]
+    if not from_name:
+        raise HTTPException(status_code=400, detail="from_name is required")
+    duration_s = max(0, min(duration_s, 300))
+
     now = fmt(virtual_now(session))
-    suffix = file.filename.split(".")[-1] if file.filename and "." in file.filename else "webm"
+    suffix = safe_extension(file.filename, AUDIO_EXTENSIONS, "webm")
+    content = await read_upload_within_limit(file)
     message = VoiceMessage(from_name=from_name, created_at=now, duration_s=duration_s, played=False, audio_path="")
     session.add(message)
     session.commit()
 
     path = MESSAGES_DIR / f"message_{message.id}.{suffix}"
-    content = await file.read()
     path.write_bytes(content)
     message.audio_path = str(path)
     session.commit()

@@ -2,11 +2,13 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
+from ..auth import get_current_caregiver_in_home_mode
 from ..db import get_session
 from ..models import FamilyMember
 from ..serializers import family_dict
 from ..config import PHOTOS_DIR
 from ..audit import log
+from ..uploads import IMAGE_EXTENSIONS, read_upload_within_limit, safe_extension
 
 router = APIRouter()
 
@@ -18,13 +20,18 @@ def list_family(session: Session = Depends(get_session)):
 
 
 @router.post("/api/family/{family_id}/photo")
-async def upload_photo(family_id: int, file: UploadFile = File(...), session: Session = Depends(get_session)):
+async def upload_photo(
+    family_id: int,
+    file: UploadFile = File(...),
+    session: Session = Depends(get_session),
+    _caregiver=Depends(get_current_caregiver_in_home_mode),
+):
     member = session.get(FamilyMember, family_id)
     if member is None:
         raise HTTPException(status_code=404, detail="Family member not found")
-    suffix = file.filename.split(".")[-1] if file.filename and "." in file.filename else "jpg"
+    suffix = safe_extension(file.filename, IMAGE_EXTENSIONS, "jpg")
+    content = await read_upload_within_limit(file)
     path = PHOTOS_DIR / f"family_{family_id}.{suffix}"
-    content = await file.read()
     path.write_bytes(content)
     member.photo_path = str(path)
     session.commit()

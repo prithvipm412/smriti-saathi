@@ -12,9 +12,18 @@ from .models import Caregiver, CaregiverToken, Device
 LOGIN_MAX_ATTEMPTS = 5
 LOGIN_WINDOW_SECONDS = 15 * 60
 
+PAIR_CLAIM_MAX_ATTEMPTS = 10
+PAIR_CLAIM_WINDOW_SECONDS = 10 * 60
+
 # In-memory login rate limiter: {(email, ip): [timestamps]}. Reset on process
 # restart, which is fine for a single-household server.
 _login_attempts: dict[tuple[str, str], list[float]] = {}
+
+# In-memory pair-claim rate limiter: {ip: [timestamps]}. A 6-digit code is
+# only ~1e6 possibilities over a 10-minute window; without this, an attacker
+# who can reach /api/pair/claim (e.g. over an exposed tunnel) could brute
+# force a code fast enough to hijack a pairing in progress.
+_pair_claim_attempts: dict[str, list[float]] = {}
 
 
 def hash_password(password: str) -> str:
@@ -52,6 +61,18 @@ def record_login_attempt(email: str, client_ip: str) -> None:
 
 def clear_login_attempts(email: str, client_ip: str) -> None:
     _login_attempts.pop((email.lower(), client_ip), None)
+
+
+def check_pair_claim_rate_limit(client_ip: str) -> None:
+    now = time.time()
+    attempts = [t for t in _pair_claim_attempts.get(client_ip, []) if now - t < PAIR_CLAIM_WINDOW_SECONDS]
+    if len(attempts) >= PAIR_CLAIM_MAX_ATTEMPTS:
+        raise HTTPException(status_code=429, detail="too many pairing attempts, try again later")
+    _pair_claim_attempts[client_ip] = attempts
+
+
+def record_pair_claim_attempt(client_ip: str) -> None:
+    _pair_claim_attempts.setdefault(client_ip, []).append(time.time())
 
 
 def _bearer_token(authorization: str | None) -> str | None:
@@ -173,3 +194,20 @@ def get_current_device_or_caregiver_in_home_mode(
     if APP_MODE != "home":
         return None
     return get_current_device_or_caregiver(request, session, authorization, token)
+
+
+def get_current_caregiver_in_home_mode(
+    request: Request,
+    session: Session = Depends(get_session),
+    authorization: str | None = Header(default=None),
+) -> Caregiver | None:
+    """Caregiver-only (no device token accepted), and only enforced in home
+    mode. For pure caregiver actions that have no legitimate elder-device
+    caller — creating/editing medicines, settings, contacts, family photos,
+    voice messages — so a stranger who finds a home-mode server's URL can't
+    rewrite the household's medicine schedule or settings. Demo mode is
+    intentionally left open, same as every other route here, since the demo
+    server is single-household and throwaway."""
+    if APP_MODE != "home":
+        return None
+    return get_current_caregiver(request, session, authorization)
