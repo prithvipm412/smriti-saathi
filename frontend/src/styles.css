@@ -42,3 +42,5 @@ button,a.primary-action,.tabs button,.alert-actions a{min-width:48px;min-height:
 
 /* beige + cherry theme: focus ring must stay visible on the dark elder/game screens */
 :is(.elder-screen,.game-screen) :is(button,a,input,select,textarea):focus-visible{outline-color:#F3E9D7}
+/* Distress-source label on alerts, e.g. "Possible fall / गिरने की आशंका" */
+.alert-label{display:block;font-size:13px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#9B1428;margin-bottom:4px}.alert-list-row .alert-label{display:inline;font-size:inherit;letter-spacing:0;text-transform:none;margin:0}
