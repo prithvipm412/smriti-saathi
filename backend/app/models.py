@@ -94,6 +94,9 @@ class Alert(Base):
     source_ref_type = Column(String, nullable=True)
     source_ref_id = Column(Integer, nullable=True)
     latency_ms = Column(Integer, nullable=True)
+    # Only for kind="distress": voice | button | fall | other. Null otherwise
+    # (and for distress alerts created before this column existed).
+    distress_source = Column(String, nullable=True)
 
 
 class AlertStep(Base):

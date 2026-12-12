@@ -226,6 +226,51 @@ endpoint the notification action button hits.)
   The phone separately schedules its own ~10-minute local reminder for "Baad mein";
   the server doesn't need to know about that local alarm.
 
+## Distress (SOS, button, fall)
+
+### `POST /api/distress`
+Auth: none (same as `API_CONTRACT.md`; a distress call must never fail on auth).
+```json
+{ "transcript": "main gir gayi" | null, "uttered_at": "2026-12-12T09:01:00+05:30", "source": "voice" | "button" | "fall" }
+```
+→ `{ "alert_id": number, "latency_ms": number }`. Always creates a `critical`
+alert of `kind: "distress"` and notifies the primary contact immediately.
+
+`source` decides the alert's wording:
+
+| `source` | `transcript` | `reason` (English) | `reason_hi` |
+|---|---|---|---|
+| `voice` | given | `Mummy may need help: said "<transcript>".` | `Mummy ko madad ki zarurat ho sakti hai: "<transcript>" kaha.` |
+| `voice` | null | `Mummy may need help (asked for help by voice).` | `Mummy ko madad ki zarurat ho sakti hai (awaaz se madad maangi).` |
+| `button` | any | `Mummy may need help (distress button pressed).` | `Mummy ko madad ki zarurat ho sakti hai (button dabaya gaya).` |
+| `fall` | null | `Mummy may have fallen and did not respond.` | `Mummy shayad gir gaye aur jawab nahi diya.` |
+| `fall` | given | `Mummy may have fallen: said "<transcript>".` | `Mummy shayad gir gaye: "<transcript>" kaha.` |
+| anything else | given / null | as `voice` / `Mummy may need help.` | as `voice` / `Mummy ko madad ki zarurat ho sakti hai.` |
+
+("Mummy" is the elder's `address_term`.)
+- `fall` is sent by the Android fall detector (`FallDetectionService` →
+  `ReminderActivity`) when a detected fall gets no answer within 30 s
+  (`transcript: null`), or when the elder answers with a distress phrase (the phrase is
+  sent as `transcript`).
+- Unknown `source` values are **not** rejected: an SOS must never be lost to a
+  `422`. They get the generic wording and `distress_source: "other"`.
+- Distress detected by `POST /api/interpret` (voice, mid-conversation) uses
+  `source: "voice"` wording automatically. Clients must not send a second
+  `/api/distress` for it.
+
+### `distress_source` on alerts
+Every alert object (`GET /api/alerts`, `GET /api/today`'s `open_alerts`, SSE
+`alert` / `alert_update`) now also has:
+```json
+{ "distress_source": "voice" | "button" | "fall" | "other" | null }
+```
+It is `null` for non-distress alerts and for distress alerts created before this
+field existed. `kind` stays `"distress"` and `severity` `"critical"` for all
+sources, so existing dashboard logic is unchanged. **Dashboard suggestion:** label
+`fall` as "Possible fall / गिरने की आशंका" with a fall icon, distinct from a voice
+SOS. A fall alert usually has no transcript, so show `reason` / `reason_hi`
+rather than a quoted phrase.
+
 ## Optional STT
 
 ### `POST /api/stt`
@@ -452,3 +497,8 @@ cannot call caregiver-only routes.
   endpoints, the `voice_url`/`voice_version` fields on every `/api/schedule`
   item (`null` when none), and the `voice_updated` SSE event are documented
   above. This is additive: existing clients that ignore the new fields are unaffected.
+- **Added (2026-12-13, backend):** `POST /api/distress` now uses `source`
+  (`voice` | `button` | `fall`). `fall` gets its own English/Hindi alert text
+  instead of "(distress button pressed)", and alerts gain `distress_source`.
+  Requested in `frontend/android/BUGS_FOR_MAC_A.md` #4. Additive: no existing
+  field changed shape.
