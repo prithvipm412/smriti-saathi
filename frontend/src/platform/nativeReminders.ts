@@ -35,7 +35,10 @@ async function initialize(){
             await LocalNotifications.cancel({notifications:[{id:notificationId(item)}]});
           }
           // Persist before trying the network; retries retain this action's key.
-          await submitAnswer({idempotency_key:crypto.randomUUID(),prompt:'dose',ref_id:item.ref_id,state:event.actionId==='confirm'?'confirmed':'declined',value:event.actionId==='confirm'?'yes':'no',transcript:null,latency_ms:null,answered_at:new Date().toISOString()});
+          // 'snoozed' is a distinct, non-escalating answer state — it must
+          // never be sent as 'declined', which starts the declined-dose
+          // escalation on the backend (see docs/MOBILE_CONTRACT.md).
+          await submitAnswer({idempotency_key:crypto.randomUUID(),prompt:'dose',ref_id:item.ref_id,state:event.actionId==='confirm'?'confirmed':'snoozed',value:event.actionId==='confirm'?'yes':null,transcript:null,latency_ms:null,answered_at:new Date().toISOString()});
         }else{
           if(listeners.size)listeners.forEach(f=>f(item));else{pending=item;await storage.set('notification-open',JSON.stringify(item));}
           window.dispatchEvent(new Event('smriti:open-reminder'));
