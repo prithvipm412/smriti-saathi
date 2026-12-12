@@ -50,6 +50,9 @@ object ReminderVoiceCache {
         return Scope(serverUrl, deviceToken)
     }
 
+    /** JS `queueScope()` for the paired account, or null when not paired. */
+    fun encodedScope(context: Context): String? = scope(context)?.encoded
+
     private fun dir(context: Context, scope: Scope) = File(File(context.filesDir, ROOT), scope.dirName)
 
     /**

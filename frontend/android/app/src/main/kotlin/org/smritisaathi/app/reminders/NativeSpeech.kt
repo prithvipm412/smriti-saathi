@@ -20,6 +20,19 @@ data class RecognizedAlternative(val text: String, val confidence: Float)
  */
 class NativeSpeech(private val context: Context) {
     private var recognizer: SpeechRecognizer? = null
+    private var pendingFinish: ((List<RecognizedAlternative>) -> Unit)? = null
+
+    /**
+     * Debug builds only: delivers [text] as if the recognizer had heard it,
+     * to the listen in progress (none in progress: ignored). Lets on-device
+     * tests drive the real interpret/answer path without a person speaking.
+     */
+    fun debugInject(text: String): Boolean {
+        if (!org.smritisaathi.app.BuildConfig.DEBUG) return false
+        val finish = pendingFinish ?: return false
+        finish(listOf(RecognizedAlternative(text, 0.9f)))
+        return true
+    }
 
     fun available(): Boolean =
         SpeechRecognizer.isRecognitionAvailable(context) &&
@@ -34,11 +47,13 @@ class NativeSpeech(private val context: Context) {
         val finish: (List<RecognizedAlternative>) -> Unit = { matches ->
             if (!done) {
                 done = true
+                if (pendingFinish != null && recognizer === r) pendingFinish = null
                 onResult(matches)
                 r.destroy()
                 if (recognizer === r) recognizer = null
             }
         }
+        pendingFinish = finish
         r.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) {}
             override fun onBeginningOfSpeech() {}
@@ -72,5 +87,6 @@ class NativeSpeech(private val context: Context) {
     fun cancel() {
         recognizer?.let { it.stopListening(); it.destroy() }
         recognizer = null
+        pendingFinish = null
     }
 }
