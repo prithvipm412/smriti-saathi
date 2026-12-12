@@ -1,0 +1,3 @@
+import {useEffect,useState} from 'react';
+import {platform} from '../platform';
+export default function PlatformStatus(){const [message,setMessage]=useState('');useEffect(()=>{const error=(e:Event)=>setMessage((e as CustomEvent<string>).detail);window.addEventListener('smriti:error',error);return()=>window.removeEventListener('smriti:error',error)},[]);return message?<aside className="platform-status" role="alert"><span>{message}</span><button onClick={()=>{void platform.device.exactAlarmSettings().catch(()=>{});setMessage('')}}>Settings</button><button aria-label="Dismiss" onClick={()=>setMessage('')}>×</button></aside>:null}

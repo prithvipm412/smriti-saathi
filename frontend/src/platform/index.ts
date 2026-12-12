@@ -10,5 +10,5 @@ export async function initializePlatform() {
     const fake = (window as Window & {__SMRITI_PLATFORM__?: Partial<Platform>}).__SMRITI_PLATFORM__;
     if (fake) platform = {...platform,...fake};
   }
-  await platform.reminders.initialize();
+  await platform.reminders.initialize().catch(error=>{console.error('Reminder setup failed',error)});
 }

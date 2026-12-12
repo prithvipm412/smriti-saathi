@@ -30,7 +30,7 @@ function fake<T>(path:string,init?:RequestInit):Promise<T>{
   if(route==='/elder')return Promise.resolve(elder as T);
   if(route==='/week')return Promise.resolve({days:journey(),baseline:{checkin_completion:{mean:.97,std:.04},dose_adherence:{mean:.95,std:.05},unclear_rate:{mean:.06,std:.03},repeat_count:{mean:.8,std:.6},game_score:{mean:.8,std:.07},median_latency_ms:{mean:2200,std:300}}} as T);
   if(route==='/insights/change')return Promise.resolve({status:'changed',days_of_data:14,learning_progress:{have:14,need:5},card:{what_changed_en:['Missed 2 check-ins in the last 3 days (usually 0).','Repeated questions 4–5 times a day (usually about 1).'],what_changed_hi:['Pichhle 3 dinon mein 2 check-in miss hue.'],since:'2026-11-27',based_on_days:14,next_actions:[{label:'Call Mummy',action:'call_elder'},{label:'Open doctor summary',action:'open_report'}],unknowns_en:'This may have a simple reason, like a bad night’s sleep or a cold.',unknowns_hi:'Iski koi simple wajah bhi ho sakti hai.'}} as T);
-  if(route==='/health')return Promise.resolve({status:'ok',virtual_now:today.virtual_now,speed:mockDemo.speed} as T);
+  if(route==='/health')return Promise.resolve({status:'ok',app_mode:'demo',virtual_now:today.virtual_now,speed:mockDemo.speed} as T);
   if(route==='/system-health')return Promise.resolve({duplicate_reminders:0,median_distress_latency_ms:640,checkin_valid_rate:.93,unclear_rate:.07} as T);
   if(route==='/settings'){if(init?.method==='PUT')return Promise.resolve(JSON.parse(String(init.body)) as T);return Promise.resolve(mockSettings as T);}
   if(route==='/medicines')return Promise.resolve(mockMedicines as T);
