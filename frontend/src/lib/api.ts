@@ -1,3 +1,4 @@
+import {platform} from '../platform';
 import {cacheSchedule,getCachedSchedule,queueAnswer,pendingAnswers,removeQueued,type QueuedAnswer} from './offline';
 import {mockEvents} from './mockEvents';
 import {today,elder,journey} from '../mocks/fixtures';
@@ -10,14 +11,14 @@ let mockDemo={speed:1 as 1|60,virtual_now:today.virtual_now,simulate_no_response
 
 async function request<T>(path:string,init?:RequestInit):Promise<T>{
   if(mock)return fake<T>(path,init);
-  if(path==='/today'&&!navigator.onLine){const cached=getCachedSchedule<T>();if(cached)return cached;}
+  if(path==='/today'&&!navigator.onLine){const cached=await getCachedSchedule<T>();if(cached)return cached;}
   let response:Response;
   try{
     response=await fetch(`/api${path}`,{...init,headers:{...(init?.body instanceof FormData?{}:{'Content-Type':'application/json'}),...init?.headers}});
-  }catch(error){if(path==='/today'){const cached=getCachedSchedule<T>();if(cached)return cached;}throw error;}
-  if(!response.ok){if(path==='/today'){const cached=getCachedSchedule<T>();if(cached)return cached;}throw new Error(`API ${response.status}`);}
+  }catch(error){if(path==='/today'){const cached=await getCachedSchedule<T>();if(cached)return cached;}throw error;}
+  if(!response.ok){if(path==='/today'){const cached=await getCachedSchedule<T>();if(cached)return cached;}throw new Error(`API ${response.status}`);}
   const result=await response.json() as T;
-  if(path==='/today')cacheSchedule(result);
+  if(path==='/today')await cacheSchedule(result);
   return result;
 }
 
@@ -68,7 +69,14 @@ function fake<T>(path:string,init?:RequestInit):Promise<T>{
   return Promise.resolve([] as T);
 }
 
-export async function submitAnswer(answer:QueuedAnswer){try{return await request<{ok:boolean;duplicate:boolean}>('/answers',{method:'POST',body:JSON.stringify(answer)});}catch{queueAnswer(answer);return{ok:true,duplicate:false};}}
-export async function flushAnswers(){if(!navigator.onLine)return;for(const item of pendingAnswers()){try{await request('/answers',{method:'POST',body:JSON.stringify(item)});removeQueued(item.idempotency_key);}catch{break;}}}
-if(typeof window!=='undefined')window.addEventListener('online',()=>void flushAnswers());
+export async function submitAnswer(answer:QueuedAnswer){
+  await queueAnswer(answer);
+  try{const result=await request<{ok:boolean;duplicate:boolean}>('/answers',{method:'POST',body:JSON.stringify(answer)});await removeQueued(answer.idempotency_key);return result;}
+  catch{return{ok:true,duplicate:false,queued:true};}
+}
+let flushing:Promise<void>|undefined;
+export function flushAnswers(){
+  if(flushing)return flushing;
+  flushing=(async()=>{if(!await platform.net.online())return;for(const item of await pendingAnswers()){try{await request('/answers',{method:'POST',body:JSON.stringify(item)});await removeQueued(item.idempotency_key);}catch{break;}}})().finally(()=>{flushing=undefined});return flushing;
+}
 export const api={get:<T>(path:string)=>request<T>(path),post:<T>(path:string,body?:unknown)=>request<T>(path,{method:'POST',body:body instanceof FormData?body:JSON.stringify(body)}),put:<T>(path:string,body:unknown)=>request<T>(path,{method:'PUT',body:JSON.stringify(body)}),delete:<T>(path:string)=>request<T>(path,{method:'DELETE'})};

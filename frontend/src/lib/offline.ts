@@ -1,8 +1,10 @@
-export type QueuedAnswer={idempotency_key:string;prompt:string;ref_id:number;state:'heard'|'confirmed'|'declined'|'unclear'|'no_response';value:string;transcript:string;latency_ms:number;answered_at:string};
-const ANSWERS='smriti-saathi:queued-answers';const SCHEDULE='smriti-saathi:today-schedule';
-function read<T>(key:string,fallback:T):T{try{const raw=localStorage.getItem(key);return raw?JSON.parse(raw) as T:fallback}catch{return fallback}}
-function write(key:string,value:unknown){try{localStorage.setItem(key,JSON.stringify(value))}catch{/* Storage may be disabled or full. */}}
-export function cacheSchedule(value:unknown){write(SCHEDULE,value)}export function getCachedSchedule<T>():T|null{return read<T|null>(SCHEDULE,null)}
-export function queueAnswer(answer:QueuedAnswer){const existing=read<QueuedAnswer[]>(ANSWERS,[]);if(!existing.some(x=>x.idempotency_key===answer.idempotency_key))write(ANSWERS,[...existing,answer]);}
-export function pendingAnswers(){return read<QueuedAnswer[]>(ANSWERS,[])}
-export function removeQueued(key:string){write(ANSWERS,read<QueuedAnswer[]>(ANSWERS,[]).filter(x=>x.idempotency_key!==key));}
+import {storage,readStored} from '../platform/storage';
+export type QueuedAnswer={idempotency_key:string;prompt:string;ref_id:number;state:'heard'|'confirmed'|'declined'|'unclear'|'no_response';value:string;transcript:string|null;latency_ms:number|null;answered_at:string};
+const ANSWERS='smriti-saathi:queued-answers',SCHEDULE='smriti-saathi:today-schedule';
+let writes:Promise<void>=Promise.resolve();
+function mutate(fn:(items:QueuedAnswer[])=>QueuedAnswer[]){const next=writes.catch(()=>{}).then(async()=>{await storage.set(ANSWERS,JSON.stringify(fn(await readStored<QueuedAnswer[]>(ANSWERS,[]))))});writes=next;return next;}
+export const cacheSchedule=(value:unknown)=>storage.set(SCHEDULE,JSON.stringify(value));
+export const getCachedSchedule=<T>()=>readStored<T|null>(SCHEDULE,null);
+export const queueAnswer=(answer:QueuedAnswer)=>mutate(items=>items.some(x=>x.idempotency_key===answer.idempotency_key)?items:[...items,answer]);
+export async function pendingAnswers(){await writes;return readStored<QueuedAnswer[]>(ANSWERS,[])}
+export const removeQueued=(key:string)=>mutate(items=>items.filter(x=>x.idempotency_key!==key));
