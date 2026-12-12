@@ -12,7 +12,12 @@ from ..events import bus
 
 router = APIRouter()
 
-HEARTBEAT_SECONDS = 5
+HEARTBEAT_SECONDS = 10
+# Some reverse proxies (observed with Cloudflare's anonymous quick tunnels)
+# buffer a chunked/streamed response until enough bytes accumulate, which
+# for an SSE stream means "forever". Padding the very first chunk past
+# whatever threshold they're buffering to forces an immediate flush.
+LEADING_PADDING = ":" + (" " * 2048) + "\n\n"
 
 
 def _authorized(role: str, token: str | None, request: Request) -> bool:
@@ -59,6 +64,7 @@ async def stream(request: Request, role: str = Query(...), token: str | None = Q
 
     async def gen():
         try:
+            yield LEADING_PADDING
             with SessionLocal() as session:
                 now = virtual_now(session)
                 speed = get_or_create_clock(session).speed
@@ -77,4 +83,13 @@ async def stream(request: Request, role: str = Query(...), token: str | None = Q
             if role == "elder":
                 bus.publish_both("elder_state", _elder_state())
 
-    return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+    return StreamingResponse(
+        gen(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            # Nginx-style hint some proxies (and Cloudflare) honor to skip
+            # response buffering on a streamed endpoint.
+            "X-Accel-Buffering": "no",
+        },
+    )

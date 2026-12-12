@@ -5,7 +5,7 @@ import bcrypt
 from fastapi import Depends, Header, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from .config import CAREGIVER_TOKEN_PREFIX, DEVICE_TOKEN_PREFIX
+from .config import APP_MODE, CAREGIVER_TOKEN_PREFIX, DEVICE_TOKEN_PREFIX
 from .db import get_session
 from .models import Caregiver, CaregiverToken, Device
 
@@ -157,3 +157,19 @@ def get_current_device_or_caregiver(
                 return caregiver
 
     raise HTTPException(status_code=401, detail="not authenticated")
+
+
+def get_current_device_or_caregiver_in_home_mode(
+    request: Request,
+    session: Session = Depends(get_session),
+    authorization: str | None = Header(default=None),
+    token: str | None = None,
+) -> Device | Caregiver | None:
+    """Same as get_current_device_or_caregiver, but only enforced in home
+    mode — matching GET /api/stream's _authorized(). Demo mode has exactly
+    one household and no real pairing boundary to protect, and the plain web
+    demo never pairs a device or logs in a caregiver at all, so routes using
+    this (e.g. /api/summary/today) must stay reachable there."""
+    if APP_MODE != "home":
+        return None
+    return get_current_device_or_caregiver(request, session, authorization, token)

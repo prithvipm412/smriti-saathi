@@ -117,3 +117,18 @@ print("AFTER_PAIR_SETUP_STATUS=" + str(r4.status_code))
     assert "MEDICINE_COUNT=1" in result.stdout
     assert "ELDER_NAME=Shanti Sharma" in result.stdout
     assert "AFTER_PAIR_SETUP_STATUS=409" in result.stdout
+
+
+def test_summary_requires_auth_in_home_mode():
+    result = _run(
+        """
+from fastapi.testclient import TestClient
+from app.main import app
+client = TestClient(app)
+r = client.get("/api/summary/today")
+print("STATUS=" + str(r.status_code))
+""",
+        app_mode="home",
+    )
+    assert result.returncode == 0, result.stderr
+    assert "STATUS=401" in result.stdout

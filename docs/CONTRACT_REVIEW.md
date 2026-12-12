@@ -8,6 +8,15 @@ produce this. Backend changes requested in `frontend/MOBILE_CONTRACT_REQUESTS.md
 looks for places where the *shipped* frontend code and the *current* backend contract
 still disagree.
 
+**2026-12-12, later same day:** item #2 below is now fixed on the backend. Item #1
+(the snooze state) and the SSE polling-fallback this review's demo-script section
+calls for both need a `frontend/` change — attempted the same evening, but
+`../ss-frontend` had uncommitted changes in-progress (new Playwright
+`frontend/e2e/` suite, `playwright.config.ts`, and edits to `Elder.tsx` /
+`conversation.ts` / `nativeReminders.ts`, consistent with Codex mid-task on
+`PROMPT_MAC_A_CODEX.md`), so no frontend edits were made — both remain open per
+the items below.
+
 ## Priority 1 — will misbehave today
 
 ### 1. "Baad mein" still sends `declined`, not the new `snoozed` state
@@ -31,7 +40,7 @@ trying to avoid.
 **Action needed (frontend, not done here):** change `nativeReminders.ts`'s snooze
 branch to `state:'snoozed', value:null`.
 
-### 2. `DailySummary` 401s on the existing (judged) web demo path
+### 2. ~~`DailySummary` 401s on the existing (judged) web demo path~~ FIXED (2026-12-12, backend)
 `frontend/src/pages/Caregiver.tsx` renders `<DailySummary/>` unconditionally on the
 "Today" tab. `DailySummary.tsx` calls `GET /api/summary/today` via `api.get(...)`
 (device-or-caregiver auth headers, not forced).
@@ -52,12 +61,19 @@ call 401s. `DailySummary.tsx` swallows the error (`.catch(()=>{})`) and renders
 P1 feature, silently never appears in the judged demo.
 
 **Root cause, backend side:** `schedule.py`, `summary.py`, `push.py`, and `stt.py`
-all enforce device-or-caregiver auth regardless of `APP_MODE`, while `stream.py`
-only does so in `home` mode. That's the inconsistency — not a frontend bug.
-**Suggested fix (not applied — out of scope for this read-only review):** make
-`get_current_device_or_caregiver` a no-op pass-through in `demo` mode for
-`/api/summary/today` the same way `stream.py` already does, since demo mode has
-exactly one household and no real pairing boundary to protect.
+all enforced device-or-caregiver auth regardless of `APP_MODE`, while `stream.py`
+only did so in `home` mode. That was the inconsistency — not a frontend bug.
+
+**Fixed:** `GET /api/summary/today` now uses
+`auth.get_current_device_or_caregiver_in_home_mode`, which is a no-op pass-through
+in `demo` mode (same pattern as `stream.py`'s `_authorized()`) and still enforces
+auth in `home` mode. No frontend change was needed for this one — the frontend's
+own request code was already correct, it just needed the backend to stop
+unconditionally requiring auth here. `/api/schedule`, `/api/push/register`, and
+`/api/stt` were deliberately left enforcing auth unconditionally, since all three
+are only ever called by a device that has already paired (see #5 below) — making
+them mode-aware too isn't needed and would be a wider change than this fix called
+for.
 
 ## Priority 2 — consistent, worth double-checking before finale
 

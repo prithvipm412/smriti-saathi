@@ -13,10 +13,20 @@ judges). Both phones already have the debug APK installed (see
    `scripts/tunnel.sh`'s Cloudflare quick tunnel correctly served `GET
    /api/health`, CORS, and `POST /api/auth/login` — but **did not relay the
    `GET /api/stream` SSE connection at all** (zero bytes through `curl`, for
-   both the `quic` and `http2` cloudflared protocols, even after 40s). Live
-   reminders, alert pushes and the daily summary all depend on that stream. If
-   you must use a tunnel on the day, test the *exact* flow below through it at
-   least an hour beforehand, and have the hotspot as Plan B regardless.
+   both the `quic` and `http2` cloudflared protocols, even after 40s). We then
+   added `Cache-Control: no-cache, no-transform`, `X-Accel-Buffering: no`, a
+   2 KB leading comment-padding chunk, and a 10s heartbeat to the stream
+   response and retested — **still zero bytes through the same anonymous
+   quick tunnel.** This looks like edge-side buffering on Cloudflare's shared
+   `trycloudflare.com` domain that a self-hosted server can't influence with
+   response headers alone (a named tunnel on your own domain, where you can
+   set cache rules, may behave differently — untested here). Live reminders,
+   alert pushes and the daily summary all depend on that stream, so the
+   hotspot is the real plan, not a fallback. The app itself also no longer
+   depends solely on SSE: once the frontend ships its polling fallback (see
+   `docs/CONTRACT_REVIEW.md`), the dashboard keeps updating — just at a
+   3-second poll cadence instead of instantly — even if you do end up behind
+   a tunnel that swallows the stream.
 2. On the Mac: `docker compose up --build`, confirm `curl
    http://localhost:3000/api/health` returns `{"status":"ok",...}`.
 3. On the Mac (or a laptop on the same hotspot): note its LAN IP

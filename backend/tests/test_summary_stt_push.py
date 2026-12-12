@@ -11,9 +11,13 @@ client = TestClient(app)
 HEADERS = {"Authorization": f"Bearer {DEMO_ELDER_DEVICE_TOKEN}"}
 
 
-def test_summary_requires_auth():
+def test_summary_works_without_auth_in_demo_mode():
+    # The plain web demo never pairs a device or logs a caregiver in at all —
+    # /api/summary/today (unlike /api/schedule, which only ever gets called
+    # by a paired native elder device) must stay reachable there, the same
+    # way GET /api/stream only enforces auth in home mode.
     r = client.get("/api/summary/today")
-    assert r.status_code == 401
+    assert r.status_code == 200
 
 
 def test_summary_placeholder_before_generation_then_generated_at_20h():
