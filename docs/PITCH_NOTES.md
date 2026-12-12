@@ -1,147 +1,159 @@
-# Pitch notes: what's new since Round 2
+# Pitch notes
+
+**Legend.** 📱 = verified on a real Android phone (`frontend/android/TEST_RESULTS.md`).
+🧪 = automated tests only, **not yet tried on a real phone**. ⚗️ = experimental.
+Current suite on `finale`: 158 backend tests, 52 Vitest, 47 Playwright (with axe
+accessibility checks), all passing.
+
+## 30-second pitch
+
+> Millions of Indian parents live alone while their children work in another city. The
+> phone alarm for Mummy's BP tablet rings, stops, and nobody knows whether she took it.
+>
+> **Smriti Saathi** is a Hindi-first voice companion on a phone the family already owns.
+> At medicine time it speaks to her, ideally in her own son's or daughter's recorded voice:
+> *"Mummy, dawai ka time ho gaya."* She just says *"le li"*. If she doesn't answer, it asks
+> again. If there's still nothing, the family gets an alert with one-tap actions. It works
+> with the app closed, through reboots and with the network down. It never diagnoses; it
+> gives the family and the doctor a calm, honest picture of the week.
+>
+> Since Round 2 it has become a real Android app, tested on a real phone.
+
+## What's new since Round 2
 
 Round 2 was judged on `main` (`b3227b3`, 1 Dec 2026). Everything below landed afterwards
-on `finale`, starting at `19ba5c6` ("Android MVP plan", 12 Dec). The 29–30 Nov fixes
-(shared conversation controller, confidence-0 answers, Sarvam voice lines, …) were already
-in Round 2. `main` was force-pushed, which changed their hashes but not their content (see
-`docs/MAIN_FORCE_PUSH.md`), so they are **not** listed as new.
+on `finale`, starting at `19ba5c6` ("Android MVP plan", 12 Dec). `main` was later
+force-pushed, which changed the hashes of the 29–30 Nov fixes but not their content (see
+`docs/MAIN_FORCE_PUSH.md`). Those fixes were already in Round 2, so they are not listed.
 
-**Rule for this page:** only items with an automated test or a recorded on-device check are
-listed, and each one says which. Current suite: **158 backend tests, 52 Vitest, 47
-Playwright** (including axe accessibility checks on every route), all passing on `finale`.
+### Android app (one APK; elder role or family role)
+- 📱 **Fresh install → choose role → pair → permissions** lands on the elder home screen
+  with no crash. Pairing uses a 6-digit code (10-minute expiry, single use, rate-limited).
+- 📱 **Reminders fire with the app closed.** An exact alarm opens a full-screen reminder
+  that speaks and listens. A real spoken "ले ली" was recognised on the phone and recorded
+  as `confirmed` by the backend.
+- 📱 **Offline-safe answers.** With the server stopped, the answer was queued on the phone
+  and sent exactly once when the server came back.
+- 📱 **Reboot.** Alarms are re-armed after a full reboot. Testing found a boot crash; it
+  was fixed and re-verified on a second reboot.
+- 📱 **Doze (partial).** The alarm is classified as Doze-exempt and fired on time, but the
+  phone wouldn't enter deep idle over USB, so true deep-idle is unproven.
+- 🧪 **"Baad mein" is a real snooze.** It sends a non-escalating `snoozed` state and
+  re-reminds after 10 minutes, instead of raising a false "declined" alert. The code path
+  is shared with the voice answer that was verified on the phone, but the button tap
+  itself wasn't tested on-device.
+- 🧪 **Not yet on a phone:** a second phone running at the same time (only one device was
+  available), the locked-screen and screen-off reminder, and manual "Le li"/"Baad mein"
+  taps.
 
-## What's new
+### Family-recorded reminder voices
+- Family records up to 15 seconds per reminder: all medicines, one medicine, or morning or
+  evening check-in. Mummy hears her child's voice, with the built-in Hindi voice as the
+  fallback.
+- The server checks the actual audio bytes: format (webm/ogg/m4a/mp3/wav), 1 MiB / 15 s
+  limits, no video. A phone can only fetch clips for its own elder.
+- The phone caches each clip by version and plays it offline.
+- 🧪 37 backend tests plus Playwright end-to-end tests (record, save, replace, delete,
+  offline playback). Verified against the real backend. **Not yet heard on a real phone**:
+  this landed after the on-device test session.
 
-### 1. A real Android app (one APK, elder role or family role)
-- **Capacitor wrap of the existing React app**, with native code where reliability matters
-  (`d73fb8f`, `d43dfc1`).
-- **Reminders fire with the app closed:** `setAlarmClock()` exact alarms open a full-screen
-  reminder that speaks the prompt and listens. The answer goes through the same backend
-  interpreter as the web app. *On-device: alarm on time; full voice round trip ("ले ली" →
-  `confirmed`); answers idempotent; answers queued while the server was down and sent
-  exactly once after it came back (`TEST_RESULTS.md` Part 2, #2–#8).*
-- **Survives reboot:** alarms are re-armed after a full reboot. Testing found a boot-time
-  crash, which was fixed and then re-verified on a second reboot. *(Part 2, #10.)*
-- **Doze:** the alarm is classified as Doze-exempt and fired on time. *Partial pass: the
-  phone wouldn't enter deep idle over USB (#9).*
-- **"Baad mein" is a real snooze:** it sends a non-escalating `snoozed` state and re-reminds
-  10 minutes later. It no longer raises a false "declined" alert. *(Backend tests and native
-  code.)*
-- **Pairing:** a 6-digit code pairs the phones (10-minute expiry, single use, rate-limited),
-  with separate device tokens and caregiver login. *(Backend tests, plus on-device Part 1:
-  fresh install → pair → permissions.)*
-- *Limits, said honestly:* tested on **one** physical phone. The two-phone matrix and the
-  locked-screen variant were not run.
+### Reliability
+- 🧪 **30-simulated-day soak test:** zero duplicate reminder or escalation steps, zero lost
+  doses or check-ins, and the database stays consistent.
+- 🧪 Database migrations, rotating logs, a daily backup (including recorded voices, 14
+  days kept) and a JSON export.
+- 🧪 Fixed: family phones were missing most live updates. A polling fallback covers
+  networks that block live streams.
 
-### 2. Family-recorded reminder voices *(new feature)*
-- Family records up to 15 s per reminder: all medicines, one specific medicine, morning
-  check-in or evening check-in. Mummy hears her son's or daughter's voice instead of a
-  synthetic one, and the built-in voice is the fallback.
-- **Server-side checks on the real bytes:** the audio format is identified from the file
-  itself (webm/ogg/m4a/mp3/wav), max 1 MiB, max 15 s, video rejected. A device can only
-  fetch its own elder's clips.
-- **Offline:** the phone caches each clip by version and plays it with no network. It
-  refreshes when a clip is replaced or deleted.
-- *Tests: 37 backend (limits, auth, cross-elder access, schedule fields, live events,
-  backups, delete), Playwright e2e (record, save, re-record, delete, offline cached
-  playback, replace/delete updates, friendly errors). Verified live against the real
-  backend: demo sign-in → upload → clip appears in the elder's schedule.*
+### Family dashboard
+- 🧪 **8 PM daily family summary** in English and Hindi, built from rules (no AI model).
+- 🧪 **Fall alerts read correctly:** "Possible fall / गिरने की आशंका" with their own
+  wording, instead of "distress button pressed".
+- 🧪 **Beige + olive design** with light screens everywhere, a slight italic, and red for
+  critical / amber for warning / green ✓ for confirmed. It passes WCAG AA contrast checks.
+  Checked in the web build; the native Android reminder screens still use the earlier
+  colours.
 
-### 3. Reliability you can check
-- **30-simulated-day soak test:** zero duplicate ladder steps, zero lost doses or check-ins,
-  DB stays consistent (`6df7e50`).
-- Database migrations (Alembic), rotating logs, a **daily backup that includes the voice
-  recordings** (14 days kept), and a JSON export. *(Tests.)*
-- **Live-update fix:** family phones were missing most live updates; fixed and
-  regression-tested (`1d09527`).
-- **Polling fallback** when the live stream is blocked (some tunnels swallow it).
-  *(Playwright.)*
+### Home mode and security
+- 🧪 `APP_MODE=home` for a real household (real time, no demo data, a first-run setup
+  wizard).
+- 🧪 Security pass: pairing brute-force limit, family login required for every change,
+  safe uploads, input validation (`docs/SECURITY_REVIEW.md`).
 
-### 4. Family dashboard
-- **Daily family summary at 8 PM** in English and Hindi, generated deterministically
-  (no LLM). *(Tests.)*
-- **Fall alerts read correctly:** "Possible fall / गिरने की आशंका", with their own English
-  and Hindi text ("Mummy may have fallen and did not respond") instead of "distress button
-  pressed". *(8 backend tests, Vitest, Playwright with axe.)*
+### ⚗️ Fall detection (experimental, off by default)
+- The phone's accelerometer looks for free-fall → impact → 10 seconds of stillness. The
+  phone then asks *"Mummy, aap theek hain?"* and alerts family after 30 seconds with no
+  answer.
+- 📱 **Verified on a phone:** the alert path, using a debug-only test button. "Main theek
+  hoon" cancels it, no answer creates a critical alert, it is off by default, and the
+  background service starts and stops cleanly.
+- **Not verified:** the detection itself. There's no safe way to simulate a real fall
+  without root, and one repeat run was inconclusive. **Never claim it reliably detects
+  falls.**
 
-### 5. Home mode, security and accessibility
-- `APP_MODE=home` for a real household: real time only, no seed data, and a first-run setup
-  wizard that is safe to retry. *(Tests.)*
-- **Security pass:** pairing brute-force limit, caregiver auth on every mutation in home
-  mode, path-traversal-proof uploads with size limits, and input validation that can't
-  silently stall the reminder engine (`60182d8`; `docs/SECURITY_REVIEW.md`). *(Tests.)*
-- **Accessibility:** larger text and touch targets, bilingual error recovery, and axe
-  checks (contrast included) on every route. The beige + cherry theme was rechecked
-  against WCAG AA. *(Playwright + axe.)*
-
-### 6. Experimental: fall detection (off by default)
-- The phone's accelerometer looks for free-fall → impact → 10 s of stillness. It then asks
-  "Mummy, aap theek hain?" and alerts family if there's no answer within 30 s.
-- **What is verified:** the alert path end to end, using a debug-only test trigger.
-  "Main theek hoon" cancels it; no answer creates a critical alert; the setting is off by
-  default; the foreground service starts and stops cleanly. *(`TEST_RESULTS.md` Part 3.)*
-- **What is not verified:** the sensor thresholds themselves. There's no safe way to fake a
-  real fall without root. One repeat run was inconclusive because the phone's owner was
-  using it. **Present it as experimental. Never claim it reliably detects falls.**
-
-### Optional, key-gated (only the "no key" path is tested)
-- Sarvam **Saaras** server-side speech recognition and **FCM** push. Without keys, both
-  switch off cleanly and the app falls back to on-device recognition and live updates.
-  The with-key paths have **not** been tested end to end. Don't demo them.
+### Optional, needs keys (only the no-key fallback is tested)
+- Sarvam server-side speech recognition, FCM push and Twilio SMS. Without keys, each one
+  switches off cleanly. **Don't demo these.**
 
 ---
 
-## Likely judge questions: short answers
+## Judge questions: short, honest answers
 
-**"Is this a doctor? Does it diagnose dementia?"**
-No. It never diagnoses, scores or stages anything. It reminds, checks in, and alerts the
-family. The "change from usual" card compares Mummy only to her own baseline and suggests a
-conversation with a doctor.
+**Privacy: "Are you recording Mummy?"**
+Her speech is turned into text so the app knows "yes", "no" or "later". The server never
+stores her audio. Text answers are kept so the family and doctor summary can show them.
+The only audio stored is what the **family** records (messages and reminder voices). Data
+lives on the family's own server, not in a shared cloud. Consent is captured at setup, and
+a "What your family can see" page explains the rest. Speech recognition runs on the phone
+by default; Sarvam is used only if the family adds a key.
 
-**"What happens if Mummy's phone is offline when a reminder is due?"**
-The alarm is local, so it still fires. Her answer is queued on the phone and sent exactly
-once when the network returns; we tested this by stopping the server mid-reminder.
-Meanwhile the server keeps running the escalation ladder, so the family is still alerted.
+**Offline: "What if the internet is down?"**
+📱 The reminder alarm lives on her phone, so it still fires and listens. Her answer is
+queued and sent once, exactly once, when the network returns; we tested this by stopping
+the server mid-reminder. 🧪 Family reminder voices are cached on the phone and play
+offline. That's tested in the browser, not yet on a real phone. Escalation runs on the
+server, so if her phone is offline the family is still alerted when she doesn't confirm.
 
-**"Couldn't it remind twice, or lose a dose?"**
-Every reminder, answer and escalation step has a stable ID or idempotency key. A
-30-simulated-day soak test shows zero duplicates and zero lost doses.
+**Reliability: "Could it double-remind, or lose a dose?"**
+Every reminder, answer and escalation step has a stable ID, so repeats are ignored. The
+30-simulated-day soak test shows zero duplicates and zero lost doses. 📱 On the phone,
+alarms survive reboots, and a boot crash found in testing was fixed. Honest gaps: deep
+Doze was only partly verified, and the two-phone and locked-screen runs are still to do.
 
-**"Why would an elder trust a robot voice?"**
-They don't have to: the family can now record the reminders in their own voices. The
-built-in Hindi voice is only the fallback.
+**Cost: "What does it cost to run?"**
+No paid service is required. Speech recognition runs on the phone, alarms are local, and
+the server is a small FastAPI + SQLite app that runs on a laptop or a basic always-on
+machine. Sarvam (better Hindi recognition), Twilio (SMS) and FCM (push) are optional,
+pay-as-you-go upgrades. It's open source (Apache-2.0).
 
-**"Does it record Mummy?"**
-Her speech is turned into text for the yes/no answer. The server never stores her audio,
-though answer transcripts (text) are kept for the family and doctor summary. The only
-stored audio is what the **family** records: voice messages and reminder voices. Consent is
-captured in setup, and the "What your family can see" page shows the rest.
+**Scale: "Can this serve thousands of families?"**
+Not as-is, and we say so. Today it's **one server per family, one elder per server**: the
+backend assumes a single elder. That's deliberate for privacy and simplicity. Hosting many
+households would need per-household accounts and data separation, plus Postgres instead
+of SQLite. The reminder engine keeps all its state in the database rather than in memory,
+which is the right starting point for that.
 
-**"How do you detect a fall?"**
-Experimental and off by default. The accelerometer looks for free-fall, impact and
-stillness, then the phone asks if she's okay, and family is alerted only if she doesn't
-answer. We've verified the alert path on a real phone, not the detection thresholds, so we
-don't claim reliability yet.
+**"Why not just a normal phone alarm?"**
+An alarm rings and stops, and nobody knows whether she took the tablet. Smriti Saathi:
+- **asks in Hindi**, ideally in her child's voice, and **understands her answer**;
+- **reminds again** at 5 minutes;
+- **alerts the family** at 15 minutes with "Call Mummy / Mark seen / Mark handled";
+- sends an SMS at 25 minutes (only if Twilio is set up);
+- alerts the **backup contact** at 30 minutes;
+- records the dose as missed at 60 minutes.
 
-**"Hindi only?"**
-Hindi–English code-mixed today, which matches how many families actually talk. Kannada,
-Tamil and more language packs are on the roadmap (P2 in `ANDROID_MVP_PLAN.md`).
+The family can see what actually happened, and the doctor gets a week's summary rather
+than guesses.
 
-**"What does it cost to run?"**
-It runs with no paid keys at all: on-device speech, local alarms, and a small FastAPI +
-SQLite server. Sarvam (better Hindi recognition), Twilio (SMS) and FCM (push) are optional
-upgrades.
+**"Is this a medical device? Does it diagnose dementia?"**
+No. It never diagnoses, scores or stages anything. The "change from usual" card compares
+Mummy only with her own recent baseline and suggests a conversation with a doctor.
 
-**"Is it open source?"**
-Yes, Apache-2.0, with a README, CONTRIBUTING guide and `.env.example`. No keys are in the
-repo.
+**"How good is fall detection?"**
+⚗️ Experimental and off by default. We've verified the alert path on a real phone, not the
+detection itself, so we don't claim it catches falls reliably yet.
 
-**"How is this different from Saathi AI / ElliQ / Elsy?"**
-None of them combine Hindi-first voice, an escalation ladder that never silently loses a
-reminder, and an action-oriented family dashboard, free and on a phone the family already
-owns (`ANDROID_MVP_PLAN.md` §1).
-
-**"What isn't done?"**
-A two-phone on-device test run, the locked-screen reminder variant, real-sensor fall
-validation, and the with-key Sarvam/FCM paths. Multi-household hosting would need a schema
-change (today it's one server per family).
+**"What isn't done yet?"**
+On a real phone: the two-phone run, the locked-screen reminder, reminder voices, and the
+new colours on the native screens. Real fall detection hasn't been validated, the keyed
+Sarvam/FCM/SMS paths are untested, and multi-household hosting doesn't exist yet.
