@@ -12,6 +12,7 @@ EXPORT_MODELS = [
     models.DoseStep, models.Checkin, models.CheckinStep, models.Alert, models.AlertStep,
     models.Outbox, models.Answer, models.GameSession, models.RepeatEvent,
     models.DailyMetric, models.Settings, models.Consent, models.AuditLog, models.DailySummary,
+    models.ReminderVoice,
 ]
 
 

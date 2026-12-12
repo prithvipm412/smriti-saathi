@@ -7,7 +7,11 @@ from ..auth import get_current_device_or_caregiver
 from ..clock import fmt, virtual_now
 from ..config import HOUSEHOLD_TZ_NAME
 from ..db import get_session
-from ..models import Dose, Checkin, Medicine
+from ..models import Dose, Checkin, Device, Medicine
+from ..reminder_voices import (
+    device_elder_id, household_elder_id, resolve_for_checkin, resolve_for_dose,
+    voice_url, voice_version, voices_by_slot,
+)
 from ..schedule_version import get_schedule_version
 
 router = APIRouter()
@@ -17,9 +21,20 @@ router = APIRouter()
 def get_schedule(
     days: int = Query(default=2, ge=1, le=14),
     session: Session = Depends(get_session),
-    _requester=Depends(get_current_device_or_caregiver),
+    requester=Depends(get_current_device_or_caregiver),
 ):
     now = virtual_now(session)
+    elder_id = (
+        device_elder_id(session, requester) if isinstance(requester, Device) else household_elder_id(session)
+    )
+    voices = voices_by_slot(session, elder_id)
+
+    def voice_fields(voice):
+        return {
+            "voice_url": voice_url(voice) if voice else None,
+            "voice_version": voice_version(voice) if voice else None,
+        }
+
     window_end = now + timedelta(days=days)
 
     doses = (
@@ -45,6 +60,7 @@ def get_schedule(
                 "ref_id": dose.id,
                 "title": med.name if med else "Dawai",
                 "scheduled_at": dose.scheduled_at,
+                **voice_fields(resolve_for_dose(voices, dose.medicine_id)),
             }
         )
     for checkin in checkins:
@@ -56,6 +72,7 @@ def get_schedule(
                 "ref_id": checkin.id,
                 "title": title,
                 "scheduled_at": checkin.scheduled_at,
+                **voice_fields(resolve_for_checkin(voices, checkin.slot)),
             }
         )
     items.sort(key=lambda it: it["scheduled_at"])

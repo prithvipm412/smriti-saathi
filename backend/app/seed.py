@@ -12,10 +12,12 @@ from .models import (
     Alert, AlertStep, RepeatEvent, GameSession, DailyMetric, Settings,
     AuditLog, Outbox, Answer, VoiceMessage, Consent,
     Caregiver, CaregiverToken, Device, PairingCode, PushToken, ScheduleState, DailySummary,
+    ReminderVoice,
 )
+from .reminder_voices import wipe_all_files as wipe_reminder_voice_files
 
 ALL_MODELS = [
-    Elder, Contact, FamilyMember, Medicine, Dose, DoseStep, Checkin,
+    ReminderVoice, Elder, Contact, FamilyMember, Medicine, Dose, DoseStep, Checkin,
     Alert, AlertStep, RepeatEvent, GameSession, DailyMetric, Settings,
     AuditLog, Outbox, Answer, VoiceMessage, Consent,
     Caregiver, CaregiverToken, Device, PairingCode, PushToken, ScheduleState, DailySummary,
@@ -34,6 +36,9 @@ def wipe(session: Session) -> None:
     for model in ALL_MODELS:
         session.query(model).delete()
     session.commit()
+    # Bulk query.delete() skips ORM events, so the elder -> recordings
+    # cascade in app.reminder_voices doesn't fire here; remove files directly.
+    wipe_reminder_voice_files()
 
 
 def _at(base_date, hhmm: str, ist):
@@ -227,8 +232,8 @@ def seed(session: Session) -> None:
         email=DEMO_CAREGIVER_EMAIL, name="Demo Caregiver",
         password_hash=hash_password(DEMO_CAREGIVER_PASSWORD), created_at=fmt(now),
     ))
-    session.add(Device(token=DEMO_ELDER_DEVICE_TOKEN, role="elder", device_name="Demo elder phone", paired_at=fmt(now), revoked=False))
-    session.add(Device(token=DEMO_FAMILY_DEVICE_TOKEN, role="family", device_name="Demo family phone", paired_at=fmt(now), revoked=False))
+    session.add(Device(token=DEMO_ELDER_DEVICE_TOKEN, role="elder", device_name="Demo elder phone", paired_at=fmt(now), revoked=False, elder_id=elder.id))
+    session.add(Device(token=DEMO_FAMILY_DEVICE_TOKEN, role="family", device_name="Demo family phone", paired_at=fmt(now), revoked=False, elder_id=elder.id))
     session.add(ScheduleState(version=1))
 
     session.commit()

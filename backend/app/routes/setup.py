@@ -8,6 +8,7 @@ from ..db import get_session
 from ..models import Caregiver, Consent, Contact, Device, Elder, Medicine, Settings
 from ..audit import log
 from ..schedule_version import bump_schedule_version
+from ..reminder_voices import delete_medicine_voices
 
 router = APIRouter()
 
@@ -88,6 +89,9 @@ def run_setup(
         elder.language = body.elder.language
         elder.consent_given = body.consent.given
 
+    # New medicine rows get new ids, so per-medicine recordings would
+    # point at nothing; the generic medicine/check-in recordings stay.
+    delete_medicine_voices(session)
     session.query(Medicine).delete()
     for med in body.medicines:
         session.add(Medicine(name=med.name, times=med.times, active=True))
