@@ -2,6 +2,7 @@ import {platform,type ScheduleItem} from './index';
 import {connection,mediaBlob} from '../lib/connection';
 import {queueScope} from '../lib/offline';
 import {ReminderVoiceCache,playReminderVoice,type VoiceStore} from './reminderVoiceCache';
+import {createNativeVoiceStore} from './nativeVoiceStore';
 const demoScopes=new Set<string>();
 export function enableDemoVoiceAccess(){demoScopes.add(queueScope())}
 const contexts=new Map<string,Promise<{cache:ReminderVoiceCache;scope:string}>>();
@@ -19,14 +20,7 @@ async function context(){
     let store:VoiceStore;
     if(platform.native){
       const {Filesystem,Directory,Encoding}=await import('@capacitor/filesystem');
-      const root=`reminder-voices/${hash}`,directory=Directory.Data;
-      const path=(version:string)=>{if(!/^[a-f0-9]{16}$/.test(version))throw new Error('Invalid version');return `${root}/${version}`};
-      store={
-        async get(v){try{const {data}=await Filesystem.readFile({directory,path:`${path(v)}.audio`});const mime=await Filesystem.readFile({directory,path:`${path(v)}.mime`,encoding:Encoding.UTF8});return data instanceof Blob?data:new Blob([Uint8Array.from(atob(data),x=>x.charCodeAt(0))],{type:String(mime.data)})}catch{return null}},
-        async put(v,blob){const bytes=new Uint8Array(await blob.arrayBuffer());let binary='';for(const byte of bytes)binary+=String.fromCharCode(byte);await Filesystem.writeFile({directory,path:`${path(v)}.audio`,data:btoa(binary),recursive:true});await Filesystem.writeFile({directory,path:`${path(v)}.mime`,data:blob.type,encoding:Encoding.UTF8,recursive:true})},
-        async keys(){try{return (await Filesystem.readdir({directory,path:root})).files.filter(f=>f.name.endsWith('.audio')).map(f=>f.name.slice(0,-6))}catch{return []}},
-        async remove(v){await Promise.allSettled(['audio','mime'].map(ext=>Filesystem.deleteFile({directory,path:`${path(v)}.${ext}`})))}
-      };
+      store=createNativeVoiceStore(Filesystem,platform.storage,{root:`reminder-voices/${hash}`,directory:Directory.Data,utf8:Encoding.UTF8});
     }else{
       const cache=await caches.open(`smriti-reminder-voices-${hash}`);
       const key=(v:string)=>new URL(`/__reminder_voice_cache__/${v}`,window.location.origin).href;
