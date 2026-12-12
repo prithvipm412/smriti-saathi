@@ -8,37 +8,48 @@ from fastapi.responses import HTMLResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from .db import Base, engine, SessionLocal
-from .config import FRONTEND_DIST_CANDIDATES
+from .config import FRONTEND_DIST_CANDIDATES, APP_MODE
 from .events import bus
 from .seed import seed_if_empty
 from .routes import (
     health, elder, medicines, settings as settings_routes, contacts, family, today,
     interpret, stream, answers, distress, demo, alerts, audit as audit_routes,
     system_health, integrations, outbox, insights, games, messages, report,
+    auth_routes, pair, schedule, push, stt, summary, setup, export,
 )
 from .engine.loop import run_forever
+from .engine.backup import run_backup_loop
 
 Base.metadata.create_all(bind=engine)
 
-with SessionLocal() as _session:
-    seed_if_empty(_session)
+if APP_MODE == "demo":
+    with SessionLocal() as _session:
+        seed_if_empty(_session)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     bus.set_loop(asyncio.get_event_loop())
     task = asyncio.create_task(run_forever())
+    backup_task = asyncio.create_task(run_backup_loop())
     try:
         yield
     finally:
         task.cancel()
+        backup_task.cancel()
 
 
 app = FastAPI(title="Smriti Saathi", lifespan=lifespan)
 
+ALLOWED_ORIGINS = [
+    "http://localhost:5173",
+    "https://localhost",
+    "capacitor://localhost",
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -55,7 +66,6 @@ app.include_router(interpret.router)
 app.include_router(stream.router)
 app.include_router(answers.router)
 app.include_router(distress.router)
-app.include_router(demo.router)
 app.include_router(alerts.router)
 app.include_router(audit_routes.router)
 app.include_router(system_health.router)
@@ -65,6 +75,18 @@ app.include_router(insights.router)
 app.include_router(games.router)
 app.include_router(messages.router)
 app.include_router(report.router)
+app.include_router(auth_routes.router)
+app.include_router(pair.router)
+app.include_router(schedule.router)
+app.include_router(push.router)
+app.include_router(stt.router)
+app.include_router(summary.router)
+app.include_router(export.router)
+
+if APP_MODE == "demo":
+    app.include_router(demo.router)
+else:
+    app.include_router(setup.router)
 
 PLACEHOLDER_HTML = """<!doctype html>
 <html><head><meta charset="utf-8"><title>Smriti Saathi</title></head>

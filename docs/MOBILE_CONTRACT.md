@@ -8,7 +8,12 @@ turns out to be wrong once Codex/Mac B build against it, append a note under
 
 All of this only applies when `APP_MODE=home` (see README / Step 2). In `demo` mode
 these routes still exist (so Codex/Mac B can build against one server) but there is a
-single caregiver account and a single elder, same as the hackathon demo.
+single caregiver account and a single elder, same as the hackathon demo. Demo mode
+seeds fixed credentials so you don't have to do a real pairing flow to try the mobile
+endpoints:
+- Caregiver login: `demo@smritisaathi.app` / `demo12345`
+- Elder device token: `dt_demo_elder`
+- Family device token: `dt_demo_family`
 
 - All routes are under `/api`. JSON in and out unless stated.
 - Timestamps are ISO 8601 strings with a timezone offset, in `HOUSEHOLD_TZ` (default

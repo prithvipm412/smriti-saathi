@@ -6,6 +6,7 @@ from ..db import get_session
 from ..models import Settings, Elder
 from ..serializers import settings_dict
 from ..audit import log
+from ..schedule_version import bump_schedule_version
 
 router = APIRouter()
 
@@ -45,6 +46,7 @@ class SettingsBody(BaseModel):
 @router.put("/api/settings")
 def update_settings(body: SettingsBody, session: Session = Depends(get_session)):
     s = _get_settings(session)
+    times_changed = s.checkin_morning != body.checkin_times.morning or s.checkin_evening != body.checkin_times.evening
     s.checkin_morning = body.checkin_times.morning
     s.checkin_evening = body.checkin_times.evening
     s.quiet_start = body.quiet_hours.start
@@ -58,4 +60,6 @@ def update_settings(body: SettingsBody, session: Session = Depends(get_session))
         elder.language = body.language
     session.commit()
     log(session, actor="caregiver", action="settings.update", details=body.model_dump())
+    if times_changed:
+        bump_schedule_version(session)
     return settings_dict(s)

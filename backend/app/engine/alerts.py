@@ -5,7 +5,7 @@ from ..models import Alert, AlertStep, Elder
 from ..serializers import alert_dict
 from ..audit import log
 from ..events import bus
-from .notify import notify_contact
+from .notify import notify_contact, notify_family_push
 
 
 def create_alert(
@@ -37,6 +37,7 @@ def create_alert(
     address = elder.address_term if elder else "the elder"
     log(session, actor="system", action=f"alert.{kind}", details={"alert_id": alert.id, "severity": severity})
     bus.publish(["caregiver"], "alert", alert_dict(session, alert))
+    notify_family_push(session, title="Smriti Saathi alert", body=reason, data={"alert_id": alert.id, "kind": kind})
 
     if notify_now or severity == "critical":
         notify_contact(session, "primary", f"{reason} Please check on {address}.")

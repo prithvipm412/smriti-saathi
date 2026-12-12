@@ -6,6 +6,7 @@ from ..db import get_session
 from ..models import Medicine
 from ..serializers import medicine_dict
 from ..audit import log
+from ..schedule_version import bump_schedule_version
 
 router = APIRouter()
 
@@ -27,6 +28,7 @@ def create_medicine(body: MedicineBody, session: Session = Depends(get_session))
     session.add(med)
     session.commit()
     log(session, actor="caregiver", action="medicine.create", details={"id": med.id, "name": med.name})
+    bump_schedule_version(session)
     return medicine_dict(med)
 
 
@@ -39,6 +41,7 @@ def update_medicine(medicine_id: int, body: MedicineBody, session: Session = Dep
     med.times = body.times
     session.commit()
     log(session, actor="caregiver", action="medicine.update", details={"id": med.id})
+    bump_schedule_version(session)
     return medicine_dict(med)
 
 
@@ -50,4 +53,5 @@ def delete_medicine(medicine_id: int, session: Session = Depends(get_session)):
     session.delete(med)
     session.commit()
     log(session, actor="caregiver", action="medicine.delete", details={"id": medicine_id})
+    bump_schedule_version(session)
     return {"ok": True}
