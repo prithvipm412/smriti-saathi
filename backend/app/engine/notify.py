@@ -2,7 +2,8 @@ from sqlalchemy.orm import Session
 
 from ..config import TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_NUMBER
 from ..clock import fmt, virtual_now
-from ..models import Outbox, Contact
+from ..fcm import fcm_configured, send_fcm
+from ..models import Outbox, Contact, Device, PushToken
 
 
 def twilio_configured() -> bool:
@@ -31,3 +32,18 @@ def notify_contact(session: Session, role: str, body: str) -> Outbox | None:
     if contact is None:
         return None
     return send_sms(session, contact.phone, body)
+
+
+def notify_family_push(session: Session, title: str, body: str, data: dict | None = None) -> None:
+    """Best-effort FCM push to every registered family device. No-op cleanly when
+    Firebase credentials aren't configured."""
+    if not fcm_configured():
+        return
+    tokens = (
+        session.query(PushToken.fcm_token)
+        .join(Device, Device.id == PushToken.device_id)
+        .filter(Device.role == "family", Device.revoked == False)  # noqa: E712
+        .all()
+    )
+    for (fcm_token,) in tokens:
+        send_fcm(fcm_token, title, body, data)

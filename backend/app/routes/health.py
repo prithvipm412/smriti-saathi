@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_session
 from ..clock import virtual_now, fmt, get_or_create_clock
+from ..engine.tick import LAST_TICK_AT
 
 router = APIRouter()
 
@@ -14,4 +15,8 @@ def health(session: Session = Depends(get_session)):
         "status": "ok",
         "virtual_now": fmt(virtual_now(session)),
         "speed": clock.speed,
+        "scheduler": {
+            "last_tick_virtual_now": LAST_TICK_AT["virtual_now"],
+            "last_tick_real_at": LAST_TICK_AT["real_at"],
+        },
     }

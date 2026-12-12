@@ -208,3 +208,68 @@ class AuditLog(Base):
     actor = Column(String, nullable=False)  # system | elder | caregiver
     action = Column(String, nullable=False)
     details = Column(JSON, nullable=True)
+
+
+class Caregiver(Base):
+    __tablename__ = "caregivers"
+    id = Column(Integer, primary_key=True)
+    email = Column(String, nullable=False, unique=True)
+    name = Column(String, nullable=False)
+    password_hash = Column(String, nullable=False)
+    created_at = Column(String, nullable=False)
+
+
+class CaregiverToken(Base):
+    __tablename__ = "caregiver_tokens"
+    id = Column(Integer, primary_key=True)
+    token = Column(String, nullable=False, unique=True)
+    caregiver_id = Column(Integer, ForeignKey("caregivers.id"), nullable=False)
+    created_at = Column(String, nullable=False)
+    revoked = Column(Boolean, nullable=False, default=False)
+
+
+class PairingCode(Base):
+    __tablename__ = "pairing_codes"
+    id = Column(Integer, primary_key=True)
+    code = Column(String, nullable=False, unique=True)
+    created_at = Column(String, nullable=False)
+    expires_at = Column(String, nullable=False)
+    claimed = Column(Boolean, nullable=False, default=False)
+
+
+class Device(Base):
+    __tablename__ = "devices"
+    id = Column(Integer, primary_key=True)
+    token = Column(String, nullable=False, unique=True)
+    role = Column(String, nullable=False)  # elder | family
+    device_name = Column(String, nullable=False)
+    paired_at = Column(String, nullable=False)
+    revoked = Column(Boolean, nullable=False, default=False)
+
+
+class PushToken(Base):
+    __tablename__ = "push_tokens"
+    id = Column(Integer, primary_key=True)
+    device_id = Column(Integer, ForeignKey("devices.id"), nullable=False)
+    fcm_token = Column(String, nullable=False)
+    created_at = Column(String, nullable=False)
+
+
+class ScheduleState(Base):
+    __tablename__ = "schedule_state"
+    id = Column(Integer, primary_key=True)
+    version = Column(Integer, nullable=False, default=1)
+
+
+class DailySummary(Base):
+    __tablename__ = "daily_summaries"
+    id = Column(Integer, primary_key=True)
+    date = Column(String, nullable=False, unique=True)
+    generated_at = Column(String, nullable=False)
+    text_en = Column(String, nullable=False)
+    text_hi = Column(String, nullable=False)
+    doses_on_time = Column(Integer, nullable=False, default=0)
+    doses_total = Column(Integer, nullable=False, default=0)
+    checkins_done = Column(Integer, nullable=False, default=0)
+    checkins_total = Column(Integer, nullable=False, default=0)
+    open_alerts = Column(Integer, nullable=False, default=0)

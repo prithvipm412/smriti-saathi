@@ -3,6 +3,7 @@ from datetime import timedelta
 
 from sqlalchemy.orm import Session
 
+from .auth import hash_password
 from .avatars import generate_svg_avatar
 from .clock import fmt, virtual_now, set_virtual_now
 from .config import PHOTOS_DIR
@@ -10,13 +11,23 @@ from .models import (
     Elder, Contact, FamilyMember, Medicine, Dose, DoseStep, Checkin,
     Alert, AlertStep, RepeatEvent, GameSession, DailyMetric, Settings,
     AuditLog, Outbox, Answer, VoiceMessage, Consent,
+    Caregiver, CaregiverToken, Device, PairingCode, PushToken, ScheduleState, DailySummary,
 )
 
 ALL_MODELS = [
     Elder, Contact, FamilyMember, Medicine, Dose, DoseStep, Checkin,
     Alert, AlertStep, RepeatEvent, GameSession, DailyMetric, Settings,
     AuditLog, Outbox, Answer, VoiceMessage, Consent,
+    Caregiver, CaregiverToken, Device, PairingCode, PushToken, ScheduleState, DailySummary,
 ]
+
+# Fixed demo-mode credentials so Codex / the Android app can hit the mobile
+# endpoints (schedule, push, summary) without doing a real pairing flow first.
+# Only ever seeded in APP_MODE=demo — home mode always starts with none of this.
+DEMO_CAREGIVER_EMAIL = "demo@smritisaathi.app"
+DEMO_CAREGIVER_PASSWORD = "demo12345"
+DEMO_ELDER_DEVICE_TOKEN = "dt_demo_elder"
+DEMO_FAMILY_DEVICE_TOKEN = "dt_demo_family"
 
 
 def wipe(session: Session) -> None:
@@ -211,6 +222,14 @@ def seed(session: Session) -> None:
         AlertStep(alert_id=distress_alert.id, step="acknowledged", executed_at=fmt(distress_created + timedelta(minutes=1))),
         AlertStep(alert_id=distress_alert.id, step="handled", executed_at=fmt(distress_handled)),
     ])
+
+    session.add(Caregiver(
+        email=DEMO_CAREGIVER_EMAIL, name="Demo Caregiver",
+        password_hash=hash_password(DEMO_CAREGIVER_PASSWORD), created_at=fmt(now),
+    ))
+    session.add(Device(token=DEMO_ELDER_DEVICE_TOKEN, role="elder", device_name="Demo elder phone", paired_at=fmt(now), revoked=False))
+    session.add(Device(token=DEMO_FAMILY_DEVICE_TOKEN, role="family", device_name="Demo family phone", paired_at=fmt(now), revoked=False))
+    session.add(ScheduleState(version=1))
 
     session.commit()
 

@@ -1,17 +1,38 @@
 import asyncio
 import json
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 
 from ..db import SessionLocal
 from ..clock import virtual_now, fmt, get_or_create_clock
-from ..models import Elder
+from ..config import APP_MODE
+from ..models import Elder, Device, CaregiverToken
 from ..events import bus
 
 router = APIRouter()
 
 HEARTBEAT_SECONDS = 5
+
+
+def _authorized(role: str, token: str | None, request: Request) -> bool:
+    if APP_MODE != "home":
+        return True
+    with SessionLocal() as session:
+        if role in ("elder", "family"):
+            device = (
+                session.query(Device)
+                .filter(Device.token == token, Device.role == role, Device.revoked == False)  # noqa: E712
+                .first()
+            )
+            return device is not None
+        caregiver_token = token or request.cookies.get("ss_session")
+        row = (
+            session.query(CaregiverToken)
+            .filter(CaregiverToken.token == caregiver_token, CaregiverToken.revoked == False)  # noqa: E712
+            .first()
+        )
+        return row is not None
 
 
 def _sse(event: str, data) -> str:
@@ -26,9 +47,11 @@ def _elder_state() -> dict:
 
 
 @router.get("/api/stream")
-async def stream(role: str = Query(...)):
-    if role not in ("elder", "caregiver"):
-        raise HTTPException(status_code=400, detail="role must be elder or caregiver")
+async def stream(request: Request, role: str = Query(...), token: str | None = Query(default=None)):
+    if role not in ("elder", "caregiver", "family"):
+        raise HTTPException(status_code=400, detail="role must be elder, caregiver or family")
+    if not _authorized(role, token, request):
+        raise HTTPException(status_code=401, detail="device not paired")
 
     queue = bus.subscribe(role)
     if role == "elder":

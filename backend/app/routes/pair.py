@@ -1,0 +1,79 @@
+import secrets
+from datetime import timedelta
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from ..auth import get_current_caregiver, new_device_token
+from ..clock import fmt, virtual_now, parse
+from ..db import get_session
+from ..models import Caregiver, Device, Elder, PairingCode
+from ..audit import log
+
+router = APIRouter()
+
+CODE_TTL_MINUTES = 10
+
+
+def _new_code() -> str:
+    return f"{secrets.randbelow(1_000_000):06d}"
+
+
+@router.post("/api/pair/start")
+def pair_start(
+    session: Session = Depends(get_session),
+    caregiver: Caregiver = Depends(get_current_caregiver),
+):
+    # Invalidate any previous unclaimed code.
+    session.query(PairingCode).filter(PairingCode.claimed == False).update({"claimed": True})  # noqa: E712
+    now = virtual_now(session)
+    code = _new_code()
+    expires_at = now + timedelta(minutes=CODE_TTL_MINUTES)
+    row = PairingCode(code=code, created_at=fmt(now), expires_at=fmt(expires_at), claimed=False)
+    session.add(row)
+    session.commit()
+    log(session, actor="caregiver", action="pair.start", details={})
+    return {"code": code, "expires_at": fmt(expires_at)}
+
+
+class ClaimBody(BaseModel):
+    code: str
+    role: str
+    device_name: str
+
+
+@router.post("/api/pair/claim")
+def pair_claim(body: ClaimBody, session: Session = Depends(get_session)):
+    if body.role not in ("elder", "family"):
+        raise HTTPException(status_code=400, detail="role must be elder or family")
+
+    row = session.query(PairingCode).filter(PairingCode.code == body.code).first()
+    if row is None or row.claimed:
+        raise HTTPException(status_code=404, detail="code not found")
+
+    now = virtual_now(session)
+    if parse(row.expires_at) < now:
+        raise HTTPException(status_code=410, detail="code expired")
+
+    row.claimed = True
+
+    if body.role == "elder":
+        session.query(Device).filter(Device.role == "elder", Device.revoked == False).update(  # noqa: E712
+            {"revoked": True}
+        )
+
+    token = new_device_token()
+    device = Device(
+        token=token, role=body.role, device_name=body.device_name, paired_at=fmt(now), revoked=False
+    )
+    session.add(device)
+    session.commit()
+
+    elder = session.query(Elder).first()
+    log(session, actor="caregiver", action="pair.claim", details={"role": body.role, "device_id": device.id})
+    return {
+        "device_token": token,
+        "role": body.role,
+        "household": {"elder_name": elder.name if elder else None},
+    }
