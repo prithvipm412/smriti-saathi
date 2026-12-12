@@ -93,3 +93,25 @@ reviewed rather than rewrote Codex's in-progress approach:
 **Not done / explicitly out of scope this session:** `frontend/android/`
 (not touched, per the rules — that's Mac B's). No new backend contract
 changes beyond what's already on `mob-backend` were requested or made.
+
+## App icon / splash source images, 2026-12-12 21:33 IST
+
+Added `frontend/resources/generate_icons.py` (Python + Pillow) and its
+output: `icon.png` (1024×1024), `splash.png` (2732×2732), both warm beige
+`#F3E9D7` background with a centred cherry red `#B5172F` Devanagari "स" at
+~60% of the icon height; plus `icon-foreground.png` (transparent, glyph
+sized for Android's adaptive-icon safe area) and `icon-background.png`
+(plain beige) for the adaptive icon. Colours/glyph are constants at the top
+of the script — edit those, not the PNGs, and re-run.
+
+Rendered with whatever Devanagari-capable bold font the script finds first
+(see `FONT_CANDIDATES` in the script); on this Mac that was the system
+`DevanagariMT.ttc` (no Noto Sans Devanagari was installed). **Mac B: if you
+have Noto Sans Devanagari Bold available, drop
+`NotoSansDevanagari-Bold.ttf` into `frontend/resources/` and re-run the
+script** (`python3 frontend/resources/generate_icons.py`) for the exact
+font the plan called for — the glyph shape will look slightly different
+between fonts, worth a visual check either way.
+
+**Mac B: run** `cd frontend && npx @capacitor/assets generate --android`
+to produce every density/shape Android needs from these four source files.
