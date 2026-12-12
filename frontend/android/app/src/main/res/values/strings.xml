@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Smriti Saathi</string>
+    <string name="title_activity_main">Smriti Saathi</string>
+    <string name="package_name">org.smritisaathi.app</string>
+    <string name="custom_url_scheme">org.smritisaathi.app</string>
+    <string name="shortcut_fullscreen_short">Full-screen alerts</string>
+    <string name="shortcut_fullscreen_long">Smriti Saathi: full-screen alerts setting</string>
+    <string name="shortcut_fall_short">Fall detection</string>
+    <string name="shortcut_fall_long">Smriti Saathi: fall detection setting</string>
+</resources>
