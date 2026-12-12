@@ -46,6 +46,13 @@ class FallDetectionService : Service(), SensorEventListener {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForeground(FOREGROUND_NOTIFICATION_ID, buildForegroundNotification())
+        // A START_STICKY restart (after the process was killed) must not revive
+        // fall detection once the user has turned it off.
+        if (!isEnabled(this) && intent?.getBooleanExtra(EXTRA_TEST_TRIGGER, false) != true) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return START_NOT_STICKY
+        }
         // Debug-only manual trigger: a real fall (free-fall + impact + 10s stillness) can't
         // safely be tested by actually dropping the phone, so QA can fire the same alert path
         // this way instead. BuildConfig.DEBUG keeps it out of release builds entirely.
