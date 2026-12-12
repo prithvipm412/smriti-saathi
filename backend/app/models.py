@@ -245,6 +245,10 @@ class Device(Base):
     device_name = Column(String, nullable=False)
     paired_at = Column(String, nullable=False)
     revoked = Column(Boolean, nullable=False, default=False)
+    # Which elder this device belongs to. Nullable for devices paired before
+    # this column existed; app.reminder_voices.device_elder_id() falls back
+    # to the household's (only) elder for those.
+    elder_id = Column(Integer, ForeignKey("elder.id"), nullable=True)
 
 
 class PushToken(Base):
@@ -273,3 +277,24 @@ class DailySummary(Base):
     checkins_done = Column(Integer, nullable=False, default=0)
     checkins_total = Column(Integer, nullable=False, default=0)
     open_alerts = Column(Integer, nullable=False, default=0)
+
+
+class ReminderVoice(Base):
+    """One family-recorded clip per elder per reminder slot. `slot` is
+    "medicine" (generic), "medicine:<medicine_id>", "checkin_morning" or
+    "checkin_evening" — a single string so the unique constraint works
+    (SQLite treats NULL medicine_ids as distinct in a composite UNIQUE)."""
+    __tablename__ = "reminder_voices"
+    __table_args__ = (UniqueConstraint("elder_id", "slot", name="uq_reminder_voice_slot"),)
+    id = Column(Integer, primary_key=True)
+    elder_id = Column(Integer, ForeignKey("elder.id"), nullable=False)
+    slot = Column(String, nullable=False)
+    kind = Column(String, nullable=False)  # medicine | checkin_morning | checkin_evening
+    medicine_id = Column(Integer, nullable=True)
+    filename = Column(String, nullable=False)  # basename under DATA_DIR/reminder_voices/elder_<id>/
+    content_type = Column(String, nullable=False)
+    size_bytes = Column(Integer, nullable=False)
+    duration_ms = Column(Integer, nullable=False)
+    sha256 = Column(String, nullable=False)
+    created_at = Column(String, nullable=False)
+    updated_at = Column(String, nullable=False)

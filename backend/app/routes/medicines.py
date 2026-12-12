@@ -9,6 +9,7 @@ from ..serializers import medicine_dict
 from ..audit import log
 from ..schedule_version import bump_schedule_version
 from ..validation import validate_hhmm
+from ..reminder_voices import delete_medicine_voices, publish_voice_updated
 
 router = APIRouter()
 
@@ -81,7 +82,10 @@ def delete_medicine(
     if med is None:
         raise HTTPException(status_code=404, detail="Medicine not found")
     session.delete(med)
+    removed_voices = delete_medicine_voices(session, [medicine_id])
     session.commit()
     log(session, actor="caregiver", action="medicine.delete", details={"id": medicine_id})
     bump_schedule_version(session)
+    for v in removed_voices:
+        publish_voice_updated(elder_id=v.elder_id, kind="medicine", medicine_id=medicine_id, action="deleted", voice=None)
     return {"ok": True}

@@ -155,3 +155,25 @@ behavior without confirming the frontend's refresh/retry handling first.
 Same reasoning as finding A — it's a read-only GET, open in both modes
 today, same recommended fix (mode-aware device-or-caregiver auth) once the
 frontend side is confirmed.
+
+## Added later: family-recorded reminder voices (2026-12-12)
+
+New upload surface (`PUT /api/elders/{id}/reminder-voices/{kind}`), built to
+the rules above rather than the older `safe_extension()` approach:
+- **Caregiver auth in every mode** (not the demo-open `*_in_home_mode`
+  variant): a recorded voice is played to the elder as if it were family, so
+  an unauthenticated upload would be a direct impersonation channel.
+- **Type from bytes, not the client:** `app/audio_probe.py` sniffs the
+  container from magic bytes and derives the stored extension and served
+  `Content-Type` from that, never from the filename or part header. Video
+  tracks are rejected. Served with `X-Content-Type-Options: nosniff`.
+- **Size and duration:** streamed read capped at 1 MiB (`413`). Duration is
+  measured from container metadata (`422` over 15 s). A file whose duration
+  can't be read is rejected, not waved through.
+- **Paths:** `DATA_DIR/reminder_voices/elder_<int>/<slot>-<sha16>.<ext>`,
+  where every component comes from validated server-side values. The path is
+  re-checked to resolve inside the voices directory on every read and unlink.
+  Writes are atomic (temp file + `os.replace`).
+- **Cross-elder:** the audio endpoint 404s for a device whose elder isn't the
+  recording's elder (`devices.elder_id`, set at pairing).
+- Tests: `backend/tests/test_reminder_voices.py`.

@@ -12,6 +12,9 @@ MESSAGES_DIR.mkdir(parents=True, exist_ok=True)
 PHOTOS_DIR = DATA_DIR / "photos"
 PHOTOS_DIR.mkdir(parents=True, exist_ok=True)
 
+REMINDER_VOICES_DIR = DATA_DIR / "reminder_voices"
+REMINDER_VOICES_DIR.mkdir(parents=True, exist_ok=True)
+
 BACKUPS_DIR = DATA_DIR / "backups"
 BACKUPS_DIR.mkdir(parents=True, exist_ok=True)
 

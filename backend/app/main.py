@@ -20,7 +20,7 @@ from .routes import (
     health, elder, medicines, settings as settings_routes, contacts, family, today,
     interpret, stream, answers, distress, demo, alerts, audit as audit_routes,
     system_health, integrations, outbox, insights, games, messages, report,
-    auth_routes, pair, schedule, push, stt, summary, setup, export,
+    auth_routes, pair, schedule, push, stt, summary, setup, export, reminder_voices,
 )
 from .engine.loop import run_forever
 from .engine.backup import run_backup_loop
@@ -93,6 +93,7 @@ app.include_router(push.router)
 app.include_router(stt.router)
 app.include_router(summary.router)
 app.include_router(export.router)
+app.include_router(reminder_voices.router)
 
 if APP_MODE == "demo":
     app.include_router(demo.router)
