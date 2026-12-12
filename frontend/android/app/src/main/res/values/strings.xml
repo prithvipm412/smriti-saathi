@@ -6,4 +6,6 @@
     <string name="custom_url_scheme">org.smritisaathi.app</string>
     <string name="shortcut_fullscreen_short">Full-screen alerts</string>
     <string name="shortcut_fullscreen_long">Smriti Saathi: full-screen alerts setting</string>
+    <string name="shortcut_fall_short">Fall detection</string>
+    <string name="shortcut_fall_long">Smriti Saathi: fall detection setting</string>
 </resources>

@@ -59,16 +59,29 @@ Harmless (nothing downstream seems to care), but it's a guaranteed error on
 every first launch and after `pm clear`. Wrapping the `readdir` call to treat
 "directory does not exist" as "nothing to discard" would quiet it.
 
-## 4. `/api/distress` only documents `source: "voice" | "button"`
+## 4. `/api/distress`'s `source` field is accepted but completely unused
 
-Part 3 (fall detection, native-only, see `README_ANDROID.md`) needs a third
-value, `source: "fall"`, to distinguish an unattended-fall alert from a
-voice/button SOS on the caregiver dashboard. `API_CONTRACT.md` and
-`docs/MOBILE_CONTRACT.md` currently only enumerate `voice | button`. The
-Android fall-detection service sends `source: "fall"` regardless — please
-add it to the backend's accepted enum and to the contract docs, and decide
-how the caregiver dashboard should label/style it (e.g. distinct from a
-voice SOS, since there's no transcript to show).
+Part 3 (fall detection, native-only, see `README_ANDROID.md`) POSTs
+`source: "fall"` to `/api/distress` (confirmed working end-to-end on-device:
+the request lands and an alert row is created). But reading
+`backend/app/routes/distress.py` and `backend/app/engine/alerts.py`:
+`DistressBody.source` is a required field (any string passes — it isn't a
+strict enum, so `"fall"` doesn't get rejected) but `post_distress()` never
+passes it to `create_distress_alert()`, which has no `source` parameter at
+all. Concretely, a fall-detected-with-no-response alert (no transcript, no
+button press) currently gets the exact same `reason`/`reason_hi` text as a
+distress-button press:
+```
+reason_hi = "... ko madad ki zarurat ho sakti hai (button dabaya gaya)."
+```
+i.e. "(button was pressed)" — which is simply wrong for a fall alert and
+will confuse whoever reads it on the caregiver dashboard. `API_CONTRACT.md`
+and `docs/MOBILE_CONTRACT.md` also still only enumerate `voice | button`.
+**Ask:** thread `source` through to `create_distress_alert()` and give
+`"fall"` its own `reason`/`reason_hi` wording (e.g. "fell and didn't
+respond" / "gir gaye aur jawab nahi diya"), add `"fall"` to the contract
+docs, and decide how the dashboard should label/style it (distinct from a
+voice SOS, since there's usually no transcript).
 
 ## 5. Native fallback only covers the first check-in question
 

@@ -102,4 +102,36 @@ fires) after unlock.
   `turnScreenOn` flags are standard, documented API and were not altered
   from their usual behavior.
 
-Part 3 (fall detection) test rows will be added once that work lands.
+## Part 3 — fall detection
+
+**Methodology note:** a real fall (free-fall → impact → 10s stillness) can't
+safely be tested by actually dropping the phone, and Android has no public
+way to inject synthetic accelerometer samples into a real sensor without
+root. So `FallDetectionService` got a debug-only manual trigger
+(`EXTRA_TEST_TRIGGER`, gated by `BuildConfig.DEBUG`, exposed as a "Test fall
+alert" button on the fall-detection settings screen only in debug builds)
+that calls the exact same `triggerFallAlert()` the real sensor state machine
+would call — every test below exercises the real alert → `ReminderActivity`
+→ backend path, just with a manually-triggered entry point instead of a
+physical drop. The sensor state machine itself (free-fall/impact/stillness
+thresholds) is implemented per spec but **could not be exercised live this
+session** — flagged as a real limitation, not silently skipped.
+
+| # | Test | Result |
+|---|---|---|
+| 1 | Toggle fall detection on (settings screen reached via the "Fall detection" launcher shortcut) | **FAIL → FIXED.** First attempt crashed: `SecurityException: Starting FGS with type health ... requires permissions: all of [FOREGROUND_SERVICE_HEALTH] any of [ACTIVITY_RECOGNITION, HIGH_SAMPLING_RATE_SENSORS, health.READ_*]`. Android 14+ requires FOREGROUND_SERVICE_HEALTH **plus** one of a short allow-list for a "health"-type foreground service; only the first had been declared. Fixed by adding `HIGH_SAMPLING_RATE_SENSORS` (a normal, no-runtime-prompt permission, and an accurate description of what the service does — reads the accelerometer at `SENSOR_DELAY_GAME`). Re-tested: confirmed via `dumpsys activity services` (`isForeground=true foregroundId=777003`) and no `FATAL EXCEPTION` in logcat. |
+| 2 | Persistent notification while on | **PASS** — confirmed via `dumpsys notification` (`id=777003 ... flags=ONGOING_EVENT|NO_CLEAR|FOREGROUND_SERVICE`), channel `smriti_fall_service`, Hindi/English text "Gir jaane ka pata lagaya ja raha hai". |
+| 3 | Toggle off | **PASS** — service stops cleanly (`dumpsys activity services` shows 0 instances), switch persists its state across the app process (SharedPreferences-backed). |
+| 4 | Manual trigger → "Mummy, aap theek hain?" → "Main theek hoon" button | **PASS** — full-screen beige/cherry-red screen opens, TTS speaks the prompt (confirmed via the device's own live-caption overlay showing the spoken text), tapping the button shows "Theek hai! 😊" and closes after 2s. No backend call made (correct — nothing to report when the elder confirms they're fine). No crash. |
+| 5 | Manual trigger → no response within 30s → `/api/distress` | **PASS (first run)** — confirmed via direct SQLite read of `backend/data/smriti.db`: a new `alerts` row (`kind=distress, severity=critical`) was created at the exact second the 30s window elapsed. |
+| 6 | Same test, repeated | **Inconclusive, not a resolved bug** — no new alert row appeared on a second run. While investigating, `adb shell dumpsys window` showed focus had moved to Gmail/the notification shade — the phone's own owner was concurrently, genuinely using the phone during this test. Per this project's device-safety protocol (see `README_ANDROID.md`), all input automation stopped immediately once that was detected, rather than digging further or retrying. While diagnosing row #6 (before the owner's activity was confirmed) a real, separate bug was found and fixed: `listenForFallResponse`'s "heard nothing, and the 30s window has already elapsed" branch was a silent no-op instead of calling `finishFallTimeout()` — the outer `postDelayed` safety-net timer should still have caught it independently, but this inner-loop path is now fixed regardless so the timeout doesn't depend on only one of the two timers. Logging (`Log.i`/`Log.w`) was also added around the distress POST and recognized speech, since the original code swallowed the POST's exception silently with no trace. Worth a clean re-run next session when the phone is free. |
+| 7 | Default-off | **PASS** — fresh install, `FallDetectionService.isEnabled()` reads `false` (key absent from `smriti_native_cache` SharedPreferences) until the switch is used. |
+
+Not tested this session (needs a free device + more time): the real sensor
+free-fall/impact/stillness thresholds (no safe way to test on this hardware),
+distress-keyword-while-down path (needs a spoken Hindi distress phrase at
+the right moment in the 30s window), reboot survival of the fall-detection
+setting itself (`FallDetectionService.startIfEnabled()` is wired into the
+same try/caught `SmritiApplication.onCreate()` path already verified crash-
+safe in Part 2, but not independently re-tested after a fresh reboot for
+Part 3 specifically).

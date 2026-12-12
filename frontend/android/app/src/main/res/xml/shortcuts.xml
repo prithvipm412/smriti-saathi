@@ -10,5 +10,15 @@
             android:action="android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT"
             android:data="package:org.smritisaathi.app" />
     </shortcut>
-    <!-- A "Fall detection settings" shortcut is added here once that native screen exists. -->
+    <shortcut
+        android:shortcutId="fall_detection_settings"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_fall_short"
+        android:shortcutLongLabel="@string/shortcut_fall_long">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetPackage="org.smritisaathi.app"
+            android:targetClass="org.smritisaathi.app.reminders.FallDetectionSettingsActivity" />
+    </shortcut>
 </shortcuts>

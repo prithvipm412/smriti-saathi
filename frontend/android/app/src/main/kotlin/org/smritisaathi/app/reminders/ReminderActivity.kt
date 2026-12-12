@@ -26,7 +26,8 @@ import java.util.concurrent.Executors
  * "Baad mein ⏰" stay on screen the whole time as a manual fallback.
  */
 class ReminderActivity : AppCompatActivity() {
-    private lateinit var item: ReminderItem
+    private var item: ReminderItem? = null
+    private var isFallMode = false
     private lateinit var messageView: TextView
     private lateinit var statusView: TextView
     private lateinit var speech: NativeSpeech
@@ -41,26 +42,128 @@ class ReminderActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         showOverLockScreen()
         setContentView(R.layout.activity_reminder)
+        speech = NativeSpeech(this)
+        messageView = findViewById(R.id.reminderMessage)
+        statusView = findViewById(R.id.reminderStatus)
+
+        isFallMode = intent.getBooleanExtra(EXTRA_FALL_MODE, false)
+        if (isFallMode) {
+            startFallFlow()
+            return
+        }
 
         val parsed = ReminderItem.fromBundle(intent.extras)
         if (parsed == null) { finish(); return }
         item = parsed
-        speech = NativeSpeech(this)
 
-        messageView = findViewById(R.id.reminderMessage)
-        statusView = findViewById(R.id.reminderStatus)
         findViewById<Button>(R.id.confirmButton).setOnClickListener {
             finishWithManualAnswer(state = "confirmed", value = "yes", label = "Le liya! ✅")
         }
         findViewById<Button>(R.id.snoozeButton).setOnClickListener { finishWithSnooze() }
 
-        val addressTerm = ElderProfileCache.cached(this)?.addressTerm ?: "Aap"
+        val addressTerm = ElderProfileCache.cached(this)?.addressTerm ?: "Mummy"
         val prompt = promptText(addressTerm)
         messageView.text = prompt
         statusView.text = STATUS_LISTENING
 
         postHeard()
         speakAndListen(prompt)
+    }
+
+    // --- Fall-detection mode (Part 3): no ReminderItem, no dose/check-in
+    // answer posting — only ever ends in "the elder is fine, close quietly"
+    // or a POST /api/distress with source: "fall". ---
+
+    private fun startFallFlow() {
+        findViewById<Button>(R.id.snoozeButton).visibility = android.view.View.GONE
+        val confirmButton = findViewById<Button>(R.id.confirmButton)
+        confirmButton.text = "Main theek hoon ✅"
+        confirmButton.setOnClickListener { finishFallOk() }
+
+        val addressTerm = ElderProfileCache.cached(this)?.addressTerm ?: "Mummy"
+        val prompt = "$addressTerm, aap theek hain? \"Theek hoon\" boliye."
+        messageView.text = prompt
+        statusView.text = STATUS_LISTENING
+
+        val deadline = System.currentTimeMillis() + FALL_RESPONSE_WINDOW_MILLIS
+        mainHandler.postDelayed({ if (!finished) finishFallTimeout() }, FALL_RESPONSE_WINDOW_MILLIS)
+        AlarmAudioPlayer.speak(this, prompt) {
+            if (finished) return@speak
+            listenForFallResponse(deadline)
+        }
+    }
+
+    private fun listenForFallResponse(deadline: Long) {
+        if (finished) return
+        statusView.text = STATUS_LISTENING
+        speech.listen { alternatives ->
+            android.util.Log.i(TAG, "fall mode heard: $alternatives")
+            if (finished) return@listen
+            val text = alternatives.firstOrNull()?.text
+            when {
+                text == null -> if (System.currentTimeMillis() < deadline) listenForFallResponse(deadline) else finishFallTimeout()
+                HindiKeywords.isDistress(text) -> finishFallDistress(text)
+                HindiKeywords.isYes(text) -> finishFallOk()
+                System.currentTimeMillis() < deadline -> listenForFallResponse(deadline)
+                else -> finishFallTimeout()
+            }
+        }
+    }
+
+    private fun finishFallOk() {
+        if (finished) return
+        finished = true
+        speech.cancel()
+        dismissFallNotification()
+        statusView.text = ""
+        messageView.text = "Theek hai! 😊"
+        mainHandler.postDelayed({ finish() }, 2000)
+    }
+
+    private fun finishFallDistress(transcript: String?) {
+        if (finished) return
+        postDistress(transcript)
+        finished = true
+        speech.cancel()
+        dismissFallNotification()
+        statusView.text = ""
+        messageView.text = "Parivaar ko bata diya gaya hai 🚨 / Family alerted"
+        mainHandler.postDelayed({ finish() }, 2500)
+    }
+
+    private fun finishFallTimeout() {
+        if (finished) return
+        postDistress(null)
+        finished = true
+        speech.cancel()
+        AlarmAudioPlayer.stop()
+        dismissFallNotification()
+        statusView.text = ""
+        messageView.text = "Parivaar ko bata diya gaya hai 🚨 / Family alerted"
+        mainHandler.postDelayed({ finish() }, 2500)
+    }
+
+    private fun postDistress(transcript: String?) {
+        io.execute {
+            try {
+                val body = JSONObject().apply {
+                    put("transcript", transcript)
+                    put("uttered_at", nowFormatted())
+                    put("source", "fall")
+                }
+                val response = BackendClient.post(applicationContext, "/distress", body)
+                android.util.Log.i(TAG, "distress posted, response=$response")
+            } catch (e: Exception) {
+                // No offline queue for distress (time-critical, and unlike /api/answers
+                // it isn't idempotent-by-design the same way) — best-effort only.
+                android.util.Log.w(TAG, "distress POST failed", e)
+            }
+        }
+    }
+
+    private fun dismissFallNotification() {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.cancel(FallDetectionService.FALL_NOTIFICATION_ID)
     }
 
     private fun showOverLockScreen() {
@@ -78,10 +181,10 @@ class ReminderActivity : AppCompatActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
-    private fun promptKind() = if (item.isDose) "dose" else "checkin_ate"
+    private fun promptKind() = if (item!!.isDose) "dose" else "checkin_ate"
 
     private fun promptText(addressTerm: String): String =
-        if (item.isDose) "$addressTerm, ${item.title} ka samay ho gaya hai. Le lijiye aur haan boliye."
+        if (item!!.isDose) "$addressTerm, ${item!!.title} ka samay ho gaya hai. Le lijiye aur haan boliye."
         else "$addressTerm, kya sab theek hai? Haan ya na boliye."
 
     private fun postHeard() {
@@ -92,7 +195,7 @@ class ReminderActivity : AppCompatActivity() {
         JSONObject().apply {
             put("idempotency_key", UUID.randomUUID().toString())
             put("prompt", promptKind())
-            put("ref_id", item.refId)
+            put("ref_id", item!!.refId)
             put("state", state)
             put("value", value)
             put("transcript", transcript)
@@ -125,7 +228,7 @@ class ReminderActivity : AppCompatActivity() {
                 alternatives.forEach { put(JSONObject().apply { put("text", it.text); put("confidence", it.confidence) }) }
             })
             put("expected", "yes_no")
-            put("context", JSONObject().apply { put("prompt", promptKind()); put("ref_id", item.refId) })
+            put("context", JSONObject().apply { put("prompt", promptKind()); put("ref_id", item!!.refId) })
         }
         val response = try {
             BackendClient.post(applicationContext, "/interpret", body)
@@ -203,7 +306,7 @@ class ReminderActivity : AppCompatActivity() {
         speech.cancel()
         AlarmAudioPlayer.stop()
         io.execute { AnswerOutbox.submit(applicationContext, answerPayload("snoozed", "no", null, null)) }
-        ReminderAlarmScheduler.scheduleSnooze(this, item, System.currentTimeMillis() + SNOOZE_MILLIS)
+        ReminderAlarmScheduler.scheduleSnooze(this, item!!, System.currentTimeMillis() + SNOOZE_MILLIS)
         showOutcomeAndClose("Baad mein yaad dilayenge ⏰")
     }
 
@@ -226,8 +329,8 @@ class ReminderActivity : AppCompatActivity() {
 
     private fun dismissNotifications() {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.cancel(item.notificationId)
-        manager.cancel(ReminderAlarmReceiver.FULLSCREEN_REQUEST_CODE_OFFSET + item.notificationId)
+        manager.cancel(item!!.notificationId)
+        manager.cancel(ReminderAlarmReceiver.FULLSCREEN_REQUEST_CODE_OFFSET + item!!.notificationId)
     }
 
     override fun onDestroy() {
@@ -240,5 +343,8 @@ class ReminderActivity : AppCompatActivity() {
     companion object {
         private const val SNOOZE_MILLIS = 10 * 60 * 1000L
         private const val STATUS_LISTENING = "सुन रहे हैं... / Listening"
+        private const val FALL_RESPONSE_WINDOW_MILLIS = 30_000L
+        const val EXTRA_FALL_MODE = "smriti.fallMode"
+        private const val TAG = "ReminderActivity"
     }
 }

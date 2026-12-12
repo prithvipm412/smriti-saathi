@@ -128,8 +128,18 @@ second, independent path, native-only:
   via WorkManager once connectivity returns, each with a stable idempotency
   key so a retry never double-counts.
 - Fall detection (`FallDetectionService`, off by default) is a foreground
-  service reading the accelerometer; see the in-app toggle (app shortcut:
-  long-press the launcher icon → "Fall detection settings").
+  service (type `health`, needs `FOREGROUND_SERVICE_HEALTH` +
+  `HIGH_SAMPLING_RATE_SENSORS` on Android 14+) reading the accelerometer for
+  free-fall (<0.5g) → impact (>2.5g) within 1s → 10s mostly-still → opens
+  `ReminderActivity` in a "Mummy, aap theek hain?" mode on the alarm stream.
+  A clear "theek hoon" (or the on-screen button) cancels; no answer in 30s,
+  or a distress phrase, POSTs `/api/distress` with `source: "fall"` (see
+  `BUGS_FOR_MAC_A.md` #4 — the backend currently ignores that field). Off by
+  default; toggled via the in-app shortcut (long-press the launcher icon →
+  "Fall detection settings"). A real fall can't safely be tested by dropping
+  the phone, so debug builds only (`BuildConfig.DEBUG`) show an extra "Test
+  fall alert" button on that same settings screen, which fires the identical
+  alert path `FallDetectionService`'s own sensor logic would.
 
 None of this touches `frontend/src`. If the JS schedule or the Capacitor
 plugin's storage format ever changes shape, `ReminderItem.fromStoredJson` is

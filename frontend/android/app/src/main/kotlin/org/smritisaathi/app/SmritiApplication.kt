@@ -2,6 +2,7 @@ package org.smritisaathi.app
 
 import android.app.Application
 import android.util.Log
+import org.smritisaathi.app.reminders.FallDetectionService
 import org.smritisaathi.app.reminders.FullScreenIntentSetup
 import org.smritisaathi.app.reminders.ReminderAlarmScheduler
 import java.util.concurrent.Executors
@@ -28,6 +29,7 @@ class SmritiApplication : Application() {
             try {
                 ReminderAlarmScheduler.rescheduleAll(this)
                 FullScreenIntentSetup.nudgeIfNeeded(this)
+                FallDetectionService.startIfEnabled(this)
             } catch (e: Exception) {
                 Log.w("SmritiApplication", "Startup reminder sync failed, will retry next launch", e)
             }
