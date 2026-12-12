@@ -1,3 +1,4 @@
+import {mediaBlob} from '../lib/connection';
 let voiceCache:SpeechSynthesisVoice[]=[];
 let audioUnlocked=false;
 export let speaking=false;
@@ -80,4 +81,4 @@ export async function speak(text:string,lang='hi-IN'):Promise<void>{
   }finally{speaking=false}
 }
 
-export async function playUrl(url:string){const current=epoch;speaking=true;try{await playClip(url,current)}finally{if(current===epoch)speaking=false}}
+export async function playUrl(url:string){const current=epoch;const owned=url.startsWith('/api/')||url.startsWith('https:')||url.startsWith('http:');const resolved=owned?URL.createObjectURL(await mediaBlob(url)):url;speaking=true;try{await playClip(resolved,current)}finally{if(owned)URL.revokeObjectURL(resolved);if(current===epoch)speaking=false}}

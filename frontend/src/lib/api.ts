@@ -1,5 +1,6 @@
+import {apiUrl,authHeaders,invalidateToken,connection} from './connection';
 import {platform} from '../platform';
-import {cacheSchedule,getCachedSchedule,queueAnswer,pendingAnswers,removeQueued,type QueuedAnswer} from './offline';
+import {queueScope,cacheSchedule,getCachedSchedule,queueAnswer,pendingAnswers,removeQueued,type QueuedAnswer} from './offline';
 import {mockEvents} from './mockEvents';
 import {today,elder,journey} from '../mocks/fixtures';
 
@@ -9,14 +10,15 @@ const mockMedicines=[{id:1,name:'BP ki dawai',times:['09:00','21:00'],active:tru
 const mockIntegrations={sms:{configured:false,label:'SMS: key not set — simulated'},sarvam:{configured:false,label:'Sarvam: key not set — using browser voice'}};
 let mockDemo={speed:1 as 1|60,virtual_now:today.virtual_now,simulate_no_response:false};
 
-async function request<T>(path:string,init?:RequestInit):Promise<T>{
+export class ApiError extends Error {constructor(public status:number,message:string){super(message)}}
+async function request<T>(path:string,init?:RequestInit,caregiver=false):Promise<T>{
   if(mock)return fake<T>(path,init);
   if(path==='/today'&&!navigator.onLine){const cached=await getCachedSchedule<T>();if(cached)return cached;}
   let response:Response;
   try{
-    response=await fetch(`/api${path}`,{...init,headers:{...(init?.body instanceof FormData?{}:{'Content-Type':'application/json'}),...init?.headers}});
+    response=await fetch(apiUrl(path),{credentials:'include',...init,headers:{...authHeaders(caregiver),...(init?.body instanceof FormData?{}:{'Content-Type':'application/json'}),...init?.headers}});
   }catch(error){if(path==='/today'){const cached=await getCachedSchedule<T>();if(cached)return cached;}throw error;}
-  if(!response.ok){if(path==='/today'){const cached=await getCachedSchedule<T>();if(cached)return cached;}throw new Error(`API ${response.status}`);}
+  if(!response.ok){if(response.status===401&&(caregiver?connection().caregiverToken:connection().deviceToken))await invalidateToken(caregiver);let detail=`API ${response.status}`;try{detail=(await response.json()).detail||detail}catch{}throw new ApiError(response.status,typeof detail==='string'?detail:JSON.stringify(detail));}
   const result=await response.json() as T;
   if(path==='/today')await cacheSchedule(result);
   return result;
@@ -70,13 +72,13 @@ function fake<T>(path:string,init?:RequestInit):Promise<T>{
 }
 
 export async function submitAnswer(answer:QueuedAnswer){
-  await queueAnswer(answer);
-  try{const result=await request<{ok:boolean;duplicate:boolean}>('/answers',{method:'POST',body:JSON.stringify(answer)});await removeQueued(answer.idempotency_key);return result;}
+  const scope=queueScope();await queueAnswer(answer);if(scope!==queueScope())return{ok:true,duplicate:false,queued:true};
+  try{const result=await request<{ok:boolean;duplicate:boolean}>('/answers',{method:'POST',body:JSON.stringify(answer)});await removeQueued(answer.idempotency_key,scope);return result;}
   catch{return{ok:true,duplicate:false,queued:true};}
 }
 let flushing:Promise<void>|undefined;
 export function flushAnswers(){
   if(flushing)return flushing;
-  flushing=(async()=>{if(!await platform.net.online())return;for(const item of await pendingAnswers()){try{await request('/answers',{method:'POST',body:JSON.stringify(item)});await removeQueued(item.idempotency_key);}catch{break;}}})().finally(()=>{flushing=undefined});return flushing;
+  flushing=(async()=>{if(!await platform.net.online())return;const scope=queueScope();for(const item of await pendingAnswers(scope)){if(scope!==queueScope())break;try{await request('/answers',{method:'POST',body:JSON.stringify(item)});await removeQueued(item.idempotency_key,scope);}catch{break;}}})().finally(()=>{flushing=undefined});return flushing;
 }
-export const api={get:<T>(path:string)=>request<T>(path),post:<T>(path:string,body?:unknown)=>request<T>(path,{method:'POST',body:body instanceof FormData?body:JSON.stringify(body)}),put:<T>(path:string,body:unknown)=>request<T>(path,{method:'PUT',body:JSON.stringify(body)}),delete:<T>(path:string)=>request<T>(path,{method:'DELETE'})};
+export const api={caregiver:{get:<T>(path:string)=>request<T>(path,undefined,true),post:<T>(path:string,body?:unknown)=>request<T>(path,{method:'POST',body:JSON.stringify(body)},true),put:<T>(path:string,body:unknown)=>request<T>(path,{method:'PUT',body:JSON.stringify(body)},true)},get:<T>(path:string)=>request<T>(path),post:<T>(path:string,body?:unknown)=>request<T>(path,{method:'POST',body:body instanceof FormData?body:JSON.stringify(body)}),put:<T>(path:string,body:unknown)=>request<T>(path,{method:'PUT',body:JSON.stringify(body)}),delete:<T>(path:string)=>request<T>(path,{method:'DELETE'})};
