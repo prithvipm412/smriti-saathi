@@ -1,12 +1,14 @@
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from sqlalchemy.orm import Session
 
+from ..auth import get_current_caregiver_in_home_mode
 from ..db import get_session
 from ..models import Medicine
 from ..serializers import medicine_dict
 from ..audit import log
 from ..schedule_version import bump_schedule_version
+from ..validation import validate_hhmm
 
 router = APIRouter()
 
@@ -14,6 +16,21 @@ router = APIRouter()
 class MedicineBody(BaseModel):
     name: str
     times: list[str]
+
+    @field_validator("name")
+    @classmethod
+    def _name_not_blank(cls, v: str) -> str:
+        v = v.strip()
+        if not v or len(v) > 200:
+            raise ValueError("name must be 1-200 characters")
+        return v
+
+    @field_validator("times")
+    @classmethod
+    def _times_valid(cls, v: list[str]) -> list[str]:
+        if not v:
+            raise ValueError("at least one time is required")
+        return [validate_hhmm(t) for t in v]
 
 
 @router.get("/api/medicines")
@@ -23,7 +40,11 @@ def list_medicines(session: Session = Depends(get_session)):
 
 
 @router.post("/api/medicines")
-def create_medicine(body: MedicineBody, session: Session = Depends(get_session)):
+def create_medicine(
+    body: MedicineBody,
+    session: Session = Depends(get_session),
+    _caregiver=Depends(get_current_caregiver_in_home_mode),
+):
     med = Medicine(name=body.name, times=body.times, active=True)
     session.add(med)
     session.commit()
@@ -33,7 +54,12 @@ def create_medicine(body: MedicineBody, session: Session = Depends(get_session))
 
 
 @router.put("/api/medicines/{medicine_id}")
-def update_medicine(medicine_id: int, body: MedicineBody, session: Session = Depends(get_session)):
+def update_medicine(
+    medicine_id: int,
+    body: MedicineBody,
+    session: Session = Depends(get_session),
+    _caregiver=Depends(get_current_caregiver_in_home_mode),
+):
     med = session.get(Medicine, medicine_id)
     if med is None:
         raise HTTPException(status_code=404, detail="Medicine not found")
@@ -46,7 +72,11 @@ def update_medicine(medicine_id: int, body: MedicineBody, session: Session = Dep
 
 
 @router.delete("/api/medicines/{medicine_id}")
-def delete_medicine(medicine_id: int, session: Session = Depends(get_session)):
+def delete_medicine(
+    medicine_id: int,
+    session: Session = Depends(get_session),
+    _caregiver=Depends(get_current_caregiver_in_home_mode),
+):
     med = session.get(Medicine, medicine_id)
     if med is None:
         raise HTTPException(status_code=404, detail="Medicine not found")
