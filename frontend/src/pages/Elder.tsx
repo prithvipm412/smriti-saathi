@@ -1,3 +1,5 @@
+import {refreshSchedule} from '../platform/runtime';
+import {platform} from '../platform';
 import {useEffect,useReducer,useRef,useState} from 'react';
 import {Link,useNavigate} from 'react-router-dom';
 import {motion} from 'framer-motion';
@@ -6,7 +8,7 @@ import {elder as fallback} from '../mocks/fixtures';
 import type {Elder as ElderType,Today} from '../lib/types';
 import {voiceReducer,initialVoiceState} from '../voice/machine';
 import {listen} from '../voice/recognizer';
-import {speak,unlockAudio,isAudioUnlocked,registerAudio,unregisterAudio} from '../voice/tts';
+import {speak,unlockAudio,isAudioUnlocked} from '../voice/tts';
 import {scriptsHi,toReprompHi} from '../voice/scripts';
 import {setLastHeard} from '../lib/lastHeard';
 import {connectStream} from '../lib/sse';
@@ -47,6 +49,7 @@ export default function Elder(){
     api.get<ElderType>('/elder').then(setPerson).catch(()=>{});
     api.get<Today>('/today').then(t=>{if(t.elder)setPerson(t.elder);if(t.doses[0])defaultDose.current=t.doses[0].id;if(t.checkins[0])defaultCheckin.current=t.checkins[0].id}).catch(()=>{});
     const close=connectStream('elder',event=>{
+      if(event.event==='schedule_changed')void refreshSchedule();
       if(event.event==='clock'&&event.data?.virtual_now)setNow(new Date(event.data.virtual_now));
       if(event.event==='reminder')triggerAutoPrompt(()=>runConversation('reminder',gen=>runPrompt('dose',scriptsHi.dose(personRef.current.address_term,event.data.medicine_name),toReprompHi('Dawai le li? Haan ya nahi?'),event.data.dose_id||defaultDose.current,gen).then(()=>{})));
       if(event.event==='checkin')triggerAutoPrompt(()=>runConversation('checkin',gen=>runCheckin(event.data.checkin_id||defaultCheckin.current,gen)));
@@ -55,11 +58,12 @@ export default function Elder(){
       if(event.event==='simulate_no_response')simulateSilences.current=2;
       if(event.event==='elder_state'){setState(event.data?.paused?'paused':'idle');}
     });
+    const offOpen=platform.reminders.onOpen(item=>triggerAutoPrompt(()=>item.kind==='dose'?runConversation(`dose:${item.ref_id}`,gen=>runPrompt('dose',scriptsHi.dose(personRef.current.address_term,item.title),toReprompHi('Dawai le li? Haan ya nahi?'),item.ref_id,gen).then(()=>{})):runConversation(`checkin:${item.ref_id}`,gen=>runCheckin(item.ref_id,gen))));
     const tick=window.setInterval(()=>setNow(current=>new Date(current.getTime()+1000)),1000);
-    return()=>{close();clearInterval(tick);if(timer.current)clearTimeout(timer.current)};
+    return()=>{offOpen();close();clearInterval(tick);if(timer.current)clearTimeout(timer.current)};
   },[navigate]);
 
-  const supported='SpeechRecognition'in window||'webkitSpeechRecognition'in window;
+  const supported=platform.speech.supported();
   async function runPrompt(prompt:Prompt,question:string,reprompt:string,refId:number,gen:number,attempt=0,allowRepeat=true):Promise<Decision|null>{
     if(!isCurrentGeneration(gen))return null;
     if(attempt===0)clearFallbackTimer();
@@ -115,8 +119,7 @@ export default function Elder(){
       if(!isCurrentGeneration(gen))return;
       await speak(`${message.from_name} ने आपके लिए एक संदेश भेजा है।`,personRef.current.language);
       if(!isCurrentGeneration(gen))return;
-      const audio=new Audio(message.audio_url);registerAudio(audio);
-      await new Promise<void>(resolve=>{const done=()=>{unregisterAudio(audio);resolve()};audio.onended=done;audio.onerror=done;void audio.play().catch(done)});
+      await platform.voice.playUrl(message.audio_url);
       if(!isCurrentGeneration(gen))return;
       await api.post(`/messages/${message.id}/played`,{});setMessageWaiting(false);
     }}catch{}
@@ -129,7 +132,7 @@ export default function Elder(){
   }
   function clearFallbackTimer(){if(timer.current){clearTimeout(timer.current);timer.current=undefined}}
   function startConversation(){clearFallbackTimer();setShowFallback(false);unlockAudio();runConversation('talk',gen=>runPrompt('dose',scriptsHi.dose(personRef.current.address_term,'BP ki dawai'),toReprompHi('Dawai le li? Haan ya nahi?'),defaultDose.current,gen).then(()=>{}))}
-  function callRohan(){clearFallbackTimer();unlockAudio();stopConversation();try{void api.post('/distress',{transcript:null,uttered_at:new Date().toISOString(),source:'button'})}catch{}setState('idle');setShowFallback(false);window.location.href='tel:+9190000000001'}
+  function callRohan(){clearFallbackTimer();unlockAudio();stopConversation();try{void api.post('/distress',{transcript:null,uttered_at:new Date().toISOString(),source:'button'})}catch{}setState('idle');setShowFallback(false);platform.device.call('+9190000000001')}
   function stopButton(){clearFallbackTimer();stopConversation();setState('idle');setShowFallback(false)}
   async function togglePause(){const paused=state!=='paused';setState(paused?'paused':'idle');try{await api.post('/elder/pause',{paused,by:'elder'})}catch{}}
 

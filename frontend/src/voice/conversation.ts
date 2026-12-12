@@ -1,3 +1,4 @@
+import {platform} from '../platform';
 import {stopSpeaking} from './tts';
 import {abortListening} from './recognizer';
 
@@ -35,12 +36,14 @@ async function drain() {
   busy = true;
   activeLabel = next.label;
   notify();
+  await platform.device.keepAwake(true).catch(()=>{});
   try {
     await next.run(gen);
   } catch {
     /* a conversation task failing should never jam the queue */
   }
   if (gen === generation) {
+    await platform.device.keepAwake(false).catch(()=>{});
     busy = false;
     activeLabel = null;
     notify();
@@ -61,7 +64,8 @@ export function runConversation(label: string, run: ConversationTask) {
 export function stopConversation() {
   generation++;
   queue.length = 0;
-  stopSpeaking();
+  void stopSpeaking();
+  void platform.device.keepAwake(false).catch(()=>{});
   abortListening();
   busy = false;
   activeLabel = null;

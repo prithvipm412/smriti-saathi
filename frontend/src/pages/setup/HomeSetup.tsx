@@ -1,0 +1,21 @@
+import {useEffect,useState} from 'react';
+import {api,ApiError} from '../../lib/api';
+import {storage,readStored} from '../../platform/storage';
+type Draft={elder_name:string;address_term:string;medicines:string;morning:string;evening:string;quietStart:string;quietEnd:string;contactName:string;phone:string;backupName:string;backupPhone:string;consent:boolean};
+const blank:Draft={elder_name:'',address_term:'Mummy',medicines:'',morning:'09:30',evening:'19:00',quietStart:'22:30',quietEnd:'06:30',contactName:'',phone:'',backupName:'',backupPhone:'',consent:false};
+export default function HomeSetup({onDone}:{onDone:()=>void}){
+  const [draft,setDraft]=useState(blank);const [ready,setReady]=useState(false);const [error,setError]=useState('');const [busy,setBusy]=useState(false);
+  useEffect(()=>{void readStored('home-setup-draft',blank).then(v=>{setDraft(v);setReady(true)})},[]);
+  useEffect(()=>{if(ready)void storage.set('home-setup-draft',JSON.stringify(draft)).catch(()=>setError('Could not save this draft on your phone.'))},[draft,ready]);
+  const field=(key:keyof Draft,label:string,type='text')=><label className="setting-field">{label}<input required={!key.startsWith('backup')} type={type} value={String(draft[key])} onChange={e=>setDraft({...draft,[key]:e.target.value})}/></label>;
+  async function save(){setBusy(true);setError('');try{
+    const medicines=draft.medicines.split('\n').map(x=>x.trim()).filter(Boolean).map(line=>{const [name,...timeParts]=line.split('|');const times=timeParts.join('|').split(',').map(t=>t.trim()).filter(Boolean);if(!name.trim()||!times.length||times.some(t=>!/^([01]\d|2[0-3]):[0-5]\d$/.test(t)))throw new Error('Use one medicine per line: Name | 09:00,21:00');return {name:name.trim(),times:[...new Set(times)]}});
+    if(!draft.consent)throw new Error('Please confirm consent before continuing.');
+    const contacts=[{name:draft.contactName,phone:draft.phone,relation:'family',role:'primary'},...(draft.backupName&&draft.backupPhone?[{name:draft.backupName,phone:draft.backupPhone,relation:'family',role:'backup'}]:[])];
+    // Proposed atomic setup contract is documented in MOBILE_CONTRACT_REQUESTS.md.
+    // A 404 must leave the draft intact, never silently claim setup succeeded.
+    await api.caregiver.post('/setup',{elder:{name:draft.elder_name,address_term:draft.address_term,language:'hi-IN'},medicines,contacts,checkin_times:{morning:draft.morning,evening:draft.evening},quiet_hours:{start:draft.quietStart,end:draft.quietEnd},consent:{given:true,method:'button'}});
+    await storage.remove('home-setup-draft');onDone();
+  }catch(e){setError(e instanceof ApiError&&e.status===404?'This server needs the home setup update. Your draft is saved; ask your family to update the server, then retry.':e instanceof Error?e.message:String(e))}finally{setBusy(false)}}
+  return <main className="setup-page"><form className="panel" onSubmit={e=>{e.preventDefault();void save()}}><h1>Set up care at home</h1><p>घर की दिनचर्या जोड़ें। All times use Asia/Kolkata.</p><div className="settings-grid">{field('elder_name','Elder name / बुज़ुर्ग का नाम')}{field('address_term','Name used in reminders / कैसे बुलाएँ')}{field('morning','Morning check-in','time')}{field('evening','Evening check-in','time')}{field('quietStart','Quiet hours start','time')}{field('quietEnd','Quiet hours end','time')}{field('contactName','Primary contact name')}{field('phone','Primary contact phone','tel')}{field('backupName','Backup contact name (optional)')}{field('backupPhone','Backup phone (optional)','tel')}</div><label className="setting-field">Medicines and times (one per line; leave blank if none)<textarea rows={4} value={draft.medicines} onChange={e=>setDraft({...draft,medicines:e.target.value})} placeholder="BP medicine | 09:00,21:00"/></label><p>Family can see answers, check-ins, and alerts. Conversation audio is not saved. This app supports care and does not diagnose illness.</p><label><input type="checkbox" checked={draft.consent} onChange={e=>setDraft({...draft,consent:e.target.checked})} required/> The elder understands and agrees / बुज़ुर्ग समझते हैं और सहमत हैं।</label><p><button disabled={busy||!ready}>{busy?'Saving…':'Save care plan'}</button></p>{error&&<p role="alert">{error}</p>}</form></main>;
+}

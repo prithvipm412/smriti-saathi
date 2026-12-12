@@ -1,9 +1,5 @@
-import {speaking}from'./tts';
-export type Alternative={text:string;confidence:number};
-type ResultEvent={results:ArrayLike<ArrayLike<{transcript:string;confidence:number}>>};
-type Recognition={lang:string;interimResults:boolean;maxAlternatives:number;onresult:((e:ResultEvent)=>void)|null;onerror:((e:{error:string})=>void)|null;onend:(()=>void)|null;start:()=>void;stop:()=>void;abort?:()=>void};
-type RecognitionCtor=new()=>Recognition;
-export function supported(){return Boolean((window as Window&{SpeechRecognition?:RecognitionCtor;webkitSpeechRecognition?:RecognitionCtor}).SpeechRecognition||(window as Window&{webkitSpeechRecognition?:RecognitionCtor}).webkitSpeechRecognition)}
-let activeRecognition:Recognition|null=null;
-export function abortListening(){if(activeRecognition){try{(activeRecognition.abort||activeRecognition.stop).call(activeRecognition)}catch{/* ignore */}activeRecognition=null}}
-export function listen(lang='hi-IN',timeout=8000):Promise<Alternative[]>{return new Promise((resolve,reject)=>{if(speaking||('speechSynthesis'in window&&window.speechSynthesis.speaking)){reject(new Error('no-speech'));return;}const w=window as Window&{SpeechRecognition?:RecognitionCtor;webkitSpeechRecognition?:RecognitionCtor};const C=w.SpeechRecognition||w.webkitSpeechRecognition;if(!C){reject(new Error('Kripya Chrome browser use karein'));return;}const r=new C();activeRecognition=r;r.lang=lang;r.interimResults=false;r.maxAlternatives=3;let timer=window.setTimeout(()=>{r.stop();reject(new Error('no-speech'))},timeout);r.onresult=e=>{clearTimeout(timer);if(activeRecognition===r)activeRecognition=null;resolve(Array.from(e.results[0]||[]).map(x=>({text:x.transcript,confidence:x.confidence})))};r.onerror=e=>{clearTimeout(timer);if(activeRecognition===r)activeRecognition=null;reject(new Error(({ 'no-speech':'Awaaz nahi aayi, phir se koshish karein.','audio-capture':'Microphone nahi mil raha.','not-allowed':'Microphone ki permission dein.','aborted':'stopped'} as Record<string,string>)[e.error]||e.error))};r.onend=()=>{clearTimeout(timer);if(activeRecognition===r)activeRecognition=null};r.start();});}
+import {platform} from '../platform';
+export type {Alternative} from '../platform';
+export const supported=()=>platform.speech.supported();
+export const abortListening=()=>platform.speech.abort();
+export const listen=(lang='hi-IN',timeoutMs=8000)=>platform.speech.listen({lang,timeoutMs});
