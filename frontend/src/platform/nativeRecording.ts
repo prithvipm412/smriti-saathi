@@ -1,8 +1,19 @@
 import {CapacitorAudioRecorder as Recorder} from '@capgo/capacitor-audio-recorder';
 import {Filesystem,Directory} from '@capacitor/filesystem';
+import {storage} from './storage';
 let cancelActive:(()=>void)|undefined;
+// Set just before the recorder plugin may create cache/capacitor-audio-recorder/ and cleared
+// once our clip is cleaned up, so it is only still set if the app died mid-recording. Checking
+// it first means a fresh install (or `pm clear`, which also wipes Preferences) never calls
+// readdir on a directory that doesn't exist; a rejected native call is logged by Capacitor
+// ("Sending plugin error") even when JS catches it.
+export const RECORDING_PENDING_KEY='native-recording-pending';
+const RECORDER_DIR='capacitor-audio-recorder';
 export async function discardStaleRecordings(){
-  try{const {files}=await Filesystem.readdir({directory:Directory.Cache,path:'capacitor-audio-recorder'});for(const file of files){if(/^recording-.*\.(m4a|aac)$/.test(file.name))await Filesystem.deleteFile({directory:Directory.Cache,path:`capacitor-audio-recorder/${file.name}`})}}catch{/* Directory does not exist on first launch. */}
+  if(await storage.get(RECORDING_PENDING_KEY).catch(()=>null)!=='1')return;
+  try{const {files}=await Filesystem.readdir({directory:Directory.Cache,path:RECORDER_DIR});for(const file of files){if(/^recording-.*\.(m4a|aac)$/.test(file.name))await Filesystem.deleteFile({directory:Directory.Cache,path:`${RECORDER_DIR}/${file.name}`})}}
+  catch{/* Missing directory (e.g. the OS cleared the cache): nothing to delete. */}
+  await storage.remove(RECORDING_PENDING_KEY).catch(()=>{});
 }
 export async function cancelRecording(){cancelActive?.();await Recorder.cancelRecording().catch(()=>{})}
 export async function recordShortClip(timeoutMs=7000):Promise<Blob>{
@@ -12,6 +23,7 @@ export async function recordShortClip(timeoutMs=7000):Promise<Blob>{
   cancelActive=()=>{cancelled=true;end()};
   let uri:string|undefined;
   try{
+    await storage.set(RECORDING_PENDING_KEY,'1');
     await Recorder.startRecording({format:'m4a',sampleRate:16000,bitRate:64000});
     if(cancelled)throw new Error('stopped');
     await new Promise<void>(resolve=>{const timer=setTimeout(resolve,Math.min(timeoutMs,30000));end=()=>{clearTimeout(timer);resolve()}});
@@ -25,5 +37,6 @@ export async function recordShortClip(timeoutMs=7000):Promise<Blob>{
     cancelActive=undefined;
     if(uri)await Filesystem.deleteFile({path:uri}).catch(()=>{});
     else await Recorder.cancelRecording().catch(()=>{});
+    await storage.remove(RECORDING_PENDING_KEY).catch(()=>{});
   }
 }

@@ -12,6 +12,7 @@ router = APIRouter()
 class DistressBody(BaseModel):
     transcript: str | None = None
     uttered_at: str | None = None
+    # voice | button | fall; anything else is accepted with generic wording.
     source: str
 
 
@@ -28,5 +29,5 @@ def post_distress(body: DistressBody, session: Session = Depends(get_session)):
             latency_ms = max(0, int((received_at - uttered).total_seconds() * 1000))
         except ValueError:
             latency_ms = 0
-    alert = create_distress_alert(session, body.transcript, latency_ms=latency_ms)
+    alert = create_distress_alert(session, body.transcript, latency_ms=latency_ms, source=body.source)
     return {"alert_id": alert.id, "latency_ms": latency_ms}

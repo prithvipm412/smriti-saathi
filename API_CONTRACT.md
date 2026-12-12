@@ -172,7 +172,7 @@ When `status = "changed"`, `card` is:
 → `{ "ok": true, "duplicate": false }` (a repeated key returns `duplicate: true` and changes nothing).
 
 ### Distress (button path)
-- `POST /api/distress` body `{ "transcript": string | null, "uttered_at": string, "source": "voice" | "button" }` → `{ "alert_id": number, "latency_ms": number }`
+- `POST /api/distress` body `{ "transcript": string | null, "uttered_at": string, "source": "voice" | "button" | "fall" }` (wording per source: see `docs/MOBILE_CONTRACT.md` → Distress) → `{ "alert_id": number, "latency_ms": number }`
 
 ### Alerts
 - `GET /api/alerts?status=open|acknowledged|handled&severity=…` → `Alert[]` (newest first)

@@ -88,6 +88,7 @@ def alert_dict(session: Session, alert) -> dict:
         "handled_at": alert.handled_at,
         "steps": [{"step": s.step, "executed_at": s.executed_at} for s in steps],
         "source_ref": {"type": alert.source_ref_type, "id": alert.source_ref_id},
+        "distress_source": alert.distress_source,
         "next_actions": NEXT_ACTIONS_BY_KIND.get(alert.kind, [{"label": "Mark handled", "action": "mark_handled"}]),
     }
 

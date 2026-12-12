@@ -56,7 +56,7 @@ def interpret_route(body: InterpretBody, session: Session = Depends(get_session)
 
     if result["intent"] == "distress":
         transcript = body.alternatives[0].text if body.alternatives else None
-        create_distress_alert(session, transcript, source_ref_id=context.ref_id if context else None)
+        create_distress_alert(session, transcript, source_ref_id=context.ref_id if context else None, source="voice")
         return result
 
     if result["intent"] == "repeat":
