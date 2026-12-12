@@ -20,7 +20,7 @@ async function context(){
     let store:VoiceStore;
     if(platform.native){
       const {Filesystem,Directory,Encoding}=await import('@capacitor/filesystem');
-      store=createNativeVoiceStore(Filesystem,platform.storage,{root:`reminder-voices/${hash}`,directory:Directory.Data,utf8:Encoding.UTF8});
+      store=createNativeVoiceStore(Filesystem,platform.storage,{root:`reminder-voices/${hash}`,directory:Directory.Data,utf8:Encoding.UTF8,indexKey:`reminder-voice-schedule:${scope}`});
     }else{
       const cache=await caches.open(`smriti-reminder-voices-${hash}`);
       const key=(v:string)=>new URL(`/__reminder_voice_cache__/${v}`,window.location.origin).href;
@@ -39,8 +39,11 @@ async function context(){
 }
 export async function syncReminderVoices(items:ScheduleItem[]){
   const ctx=await context();
-  await platform.storage.set(`reminder-voice-schedule:${ctx.scope}`,JSON.stringify(items));
+  // Index after the downloads, like the native app: an index that lists a recording then implies
+  // its folder exists (see nativeVoiceStore). sync() never throws; a failed download just stays
+  // on the built-in voice.
   await ctx.cache.sync(items);
+  await platform.storage.set(`reminder-voice-schedule:${ctx.scope}`,JSON.stringify(items));
 }
 export async function speakReminder(kind:'dose'|'checkin',refId:number,text:string,lang:string,active:()=>boolean){
   const scope=queueScope();

@@ -14,13 +14,29 @@ export type VoicePrefs={get(key:string):Promise<string|null>;set(key:string,valu
 // - the folder is only listed once a Preferences marker says a clip was saved into it
 //   (Directory.Data survives everything except uninstall / `pm clear`, which also clear Preferences);
 // - get() checks that listing before reading, so a version that isn't cached is never readFile'd.
-export function createNativeVoiceStore(fs:VoiceFs,prefs:VoicePrefs,opts:{root:string;directory:unknown;utf8:unknown}):VoiceStore{
-  const {root,directory,utf8}=opts;
+// The native app (ReminderVoiceCache.kt) shares these files but doesn't set our marker. It writes
+// the schedule index (`indexKey`) only *after* downloading, and so does syncReminderVoices(), so an
+// index that lists a recording also means the folder was written, even if the native side wrote it.
+// If every one of those downloads failed the folder may still be missing: that listing is then
+// skipped until the index changes, so a stale index costs at most one caught error.
+const VERSION=/^[a-f0-9]{16}$/;
+function indexListsRecording(raw:string){
+  try{const items=JSON.parse(raw);return Array.isArray(items)&&items.some(i=>i&&typeof i.voice_url==='string'&&typeof i.voice_version==='string'&&VERSION.test(i.voice_version))}catch{return false}
+}
+export function createNativeVoiceStore(fs:VoiceFs,prefs:VoicePrefs,opts:{root:string;directory:unknown;utf8:unknown;indexKey?:string}):VoiceStore{
+  const {root,directory,utf8,indexKey}=opts;
   const marker=`reminder-voices-dir:${root}`;
-  const path=(version:string)=>{if(!/^[a-f0-9]{16}$/.test(version))throw new Error('Invalid version');return `${root}/${version}`};
+  let failedIndex:string|null=null;
+  const path=(version:string)=>{if(!VERSION.test(version))throw new Error('Invalid version');return `${root}/${version}`};
   async function keys(){
-    if(await prefs.get(marker).catch(()=>null)!=='1')return [];
-    try{return (await fs.readdir({directory,path:root})).files.filter(f=>f.name.endsWith('.audio')).map(f=>f.name.slice(0,-6))}catch{return []}
+    let viaIndex:string|null=null;
+    if(await prefs.get(marker).catch(()=>null)!=='1'){
+      const raw=indexKey?await prefs.get(indexKey).catch(()=>null):null;
+      if(!raw||raw===failedIndex||!indexListsRecording(raw))return [];
+      viaIndex=raw;
+    }
+    try{return (await fs.readdir({directory,path:root})).files.filter(f=>f.name.endsWith('.audio')).map(f=>f.name.slice(0,-6))}
+    catch{if(viaIndex)failedIndex=viaIndex;return []}
   }
   return {
     keys,
