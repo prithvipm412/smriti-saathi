@@ -1,13 +1,13 @@
-# Beige + cherry palette (matches frontend/src/styles.css). One (tile, initials) pair per
+# Beige + olive palette (matches frontend/src/styles.css). One (tile, initials) pair per
 # family member so neighbouring photos in the memory game stay easy to tell apart; every
 # pair is >= 4.5:1 contrast for the initials.
 BEIGE = "#F3E9D7"
-CHERRY = "#B5172F"
+OLIVE = "#556B2F"
 AVATAR_STYLES = [
-    (CHERRY, BEIGE),     # cherry tile, beige initials   (5.6:1)
-    ("#6E0E1F", BEIGE),  # deep wine tile                 (10.0:1)
-    (BEIGE, CHERRY),     # beige tile, cherry initials    (5.6:1)
-    ("#8A1124", BEIGE),  # dark cherry tile               (8.0:1)
+    (OLIVE, BEIGE),      # olive tile, beige initials        (4.9:1)
+    ("#3E4F22", BEIGE),  # deep olive tile                   (7.4:1)
+    (BEIGE, OLIVE),      # beige tile, olive initials        (4.9:1)
+    ("#6B5A3A", BEIGE),  # warm brown-olive tile             (5.6:1)
 ]
 
 

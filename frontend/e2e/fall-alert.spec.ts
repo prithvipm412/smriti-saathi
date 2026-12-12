@@ -18,5 +18,9 @@ test('fall alerts show "Possible fall / गिरने की आशंका";
   expect(result.violations.filter(v=>v.impact==='serious'||v.impact==='critical').map(v=>v.id)).toEqual([]);
   await page.getByRole('button',{name:'Alerts',exact:true}).click();
   await expect(page.locator('.alert-list-row',{hasText:'may have fallen'})).toContainText('Possible fall / गिरने की आशंका');
+  // The label sits at the start of the alert's title, not floated off with the "critical · open" status.
+  const row=page.locator('.alert-list-row',{hasText:'may have fallen'});
+  const [title,label]=await Promise.all([row.locator('strong').boundingBox(),row.locator('.alert-label').boundingBox()]);
+  expect(Math.abs(label!.x-title!.x)).toBeLessThan(4);
   await expect(page.locator('.alert-list-row',{hasText:'bachao'})).not.toContainText('Possible fall');
 });
