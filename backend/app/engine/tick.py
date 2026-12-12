@@ -18,8 +18,8 @@ def tick(session: Session) -> None:
     tick_checkins(session, now)
     maybe_generate_daily_summary(session, now)
     if upsert_daily_metric(session, now):
-        bus.publish(["caregiver"], "insights_update", {})
+        bus.publish(["caregiver", "family"], "insights_update", {})
     clock = get_or_create_clock(session)
-    bus.publish(["elder", "caregiver"], "clock", {"virtual_now": fmt(now), "speed": clock.speed})
+    bus.publish(["elder", "caregiver", "family"], "clock", {"virtual_now": fmt(now), "speed": clock.speed})
     LAST_TICK_AT["virtual_now"] = fmt(now)
     LAST_TICK_AT["real_at"] = fmt(now_real())

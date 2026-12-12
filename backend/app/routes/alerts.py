@@ -36,7 +36,7 @@ def ack_alert(alert_id: int, session: Session = Depends(get_session)):
         alert.ack_at = fmt(virtual_now(session))
         session.commit()
         log(session, actor="caregiver", action="alert.ack", details={"alert_id": alert.id})
-        bus.publish(["caregiver"], "alert_update", alert_dict(session, alert))
+        bus.publish(["caregiver", "family"], "alert_update", alert_dict(session, alert))
     return alert_dict(session, alert)
 
 
@@ -52,5 +52,5 @@ def handle_alert(alert_id: int, session: Session = Depends(get_session)):
             alert.ack_at = alert.handled_at
         session.commit()
         log(session, actor="caregiver", action="alert.handle", details={"alert_id": alert.id})
-        bus.publish(["caregiver"], "alert_update", alert_dict(session, alert))
+        bus.publish(["caregiver", "family"], "alert_update", alert_dict(session, alert))
     return alert_dict(session, alert)

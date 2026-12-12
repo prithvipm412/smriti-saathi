@@ -36,7 +36,7 @@ def create_alert(
     elder = session.query(Elder).first()
     address = elder.address_term if elder else "the elder"
     log(session, actor="system", action=f"alert.{kind}", details={"alert_id": alert.id, "severity": severity})
-    bus.publish(["caregiver"], "alert", alert_dict(session, alert))
+    bus.publish(["caregiver", "family"], "alert", alert_dict(session, alert))
     notify_family_push(session, title="Smriti Saathi alert", body=reason, data={"alert_id": alert.id, "kind": kind})
 
     if notify_now or severity == "critical":

@@ -32,7 +32,7 @@ class EventBus:
                     q.put_nowait(payload)
 
     def publish_both(self, event: str, data: Any) -> None:
-        self.publish(["elder", "caregiver"], event, data)
+        self.publish(["elder", "caregiver", "family"], event, data)
 
 
 bus = EventBus()
