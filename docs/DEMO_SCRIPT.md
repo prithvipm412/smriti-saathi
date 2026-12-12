@@ -7,46 +7,52 @@ judges). Both phones already have the debug APK installed (see
 
 ## Before judges arrive (not part of the 3 minutes)
 
-1. **Network: use the venue Wi-Fi hotspot, not a public tunnel.** Turn on a
-   phone hotspot on a third phone (or a laptop's hotspot) and join both Phone E
-   and Phone F to it, plus the Mac running the server. Reason: in testing,
-   `scripts/tunnel.sh`'s Cloudflare quick tunnel correctly served `GET
-   /api/health`, CORS, and `POST /api/auth/login` — but **did not relay the
-   `GET /api/stream` SSE connection at all** (zero bytes through `curl`, for
-   both the `quic` and `http2` cloudflared protocols, even after 40s). We then
-   added `Cache-Control: no-cache, no-transform`, `X-Accel-Buffering: no`, a
-   2 KB leading comment-padding chunk, and a 10s heartbeat to the stream
-   response and retested — **still zero bytes through the same anonymous
-   quick tunnel.** This looks like edge-side buffering on Cloudflare's shared
-   `trycloudflare.com` domain that a self-hosted server can't influence with
-   response headers alone (a named tunnel on your own domain, where you can
-   set cache rules, may behave differently — untested here). Live reminders,
-   alert pushes and the daily summary all depend on that stream, so the
-   hotspot is the real plan, not a fallback. The app itself also no longer
-   depends solely on SSE: once the frontend ships its polling fallback (see
-   `docs/CONTRACT_REVIEW.md`), the dashboard keeps updating — just at a
-   3-second poll cadence instead of instantly — even if you do end up behind
-   a tunnel that swallows the stream.
-2. On the Mac: `docker compose up --build`, confirm `curl
-   http://localhost:3000/api/health` returns `{"status":"ok",...}`.
-3. On the Mac (or a laptop on the same hotspot): note its LAN IP
-   (`ipconfig getifaddr en0` on macOS). In each phone's first-run setup, enter
-   `https://<that-ip>:3000`... — **note:** the app refuses plain `http://` on
-   native builds (cleartext is blocked), so the Mac must be reachable over
-   HTTPS even on the LAN. Easiest working setup for the day: run
-   `scripts/tunnel.sh` anyway for the *non-streaming* calls it's proven to
-   handle (health, login, pairing, schedule, answers, summary) and accept that
-   SSE will arrive late/batched, not instantly — or test a *named* Cloudflare
-   tunnel (requires a free account) ahead of time, which doesn't share the
-   anonymous quick-tunnel's buffering behavior as reliably reproduced here.
-4. `POST /api/demo/reseed` once, then set the demo clock to 1× (real time) —
-   the finale script below runs in real time, not 60×, so the judges see
-   genuine timing for the one escalation step we show.
-5. Pair both phones fresh: Phone F registers the caregiver account (or logs
-   into the existing one) and pairs itself as `family`; Phone E pairs as
-   `elder` with the 6-digit code shown on Phone F. Confirm both show "online."
-6. Turn on Do Not Disturb on both phones except for the Smriti Saathi
-   notification channel. Chargers plugged in. Screen brightness up.
+1. **Network: USB + `adb reverse`, not Wi-Fi and not a public tunnel.** Each
+   phone talks to the Mac over its USB cable, so it reaches the server at
+   `https://localhost:3000` whatever the venue network does. Avoid
+   `scripts/tunnel.sh`: in testing, the anonymous Cloudflare quick tunnel served
+   ordinary requests but relayed **zero bytes** of the `GET /api/stream` SSE
+   connection. Live reminders, alert pushes and the daily summary all ride on
+   that stream.
+2. **Debug APK on both phones.** Only the debug build trusts the throwaway
+   `localhost` certificate (`frontend/android/app/src/debug/res/raw/local_dev_cert.pem`),
+   so a release build cannot connect this way.
+3. **Start the server over HTTPS on the Mac** (from `backend/`; one-time cert
+   generation is in `frontend/android/README_ANDROID.md`, and `key.pem` never
+   goes in the repo):
+   ```
+   APP_MODE=demo DATA_DIR=./data uvicorn app.main:app --host 0.0.0.0 --port 3000 \
+     --ssl-certfile /path/to/cert.pem --ssl-keyfile /path/to/key.pem
+   curl -sk https://localhost:3000/api/health     # {"status":"ok",...}
+   ```
+   (`docker compose up --build` serves plain HTTP only, so it is not the setup
+   for the phones.)
+4. **Reseed now, before any phone is paired:** `curl -sk -X POST
+   https://localhost:3000/api/demo/reseed`, then set the demo clock to 1× (real
+   time). The script below runs in real time, not 60×, so the judges see genuine
+   timing for the one escalation step we show.
+5. **Connect both phones by USB and reverse the port on each:**
+   ```
+   adb devices                                   # note both serials
+   adb -s <phone-E-serial> reverse tcp:3000 tcp:3000
+   adb -s <phone-F-serial> reverse tcp:3000 tcp:3000
+   adb -s <serial> reverse --list                # confirm; re-run after any reconnect or reboot
+   ```
+   In each phone's first-run setup, enter **`https://localhost:3000`** as the
+   server URL.
+6. **Pair both phones fresh:** Phone F logs in as the caregiver (demo account
+   `demo@smritisaathi.app` / `demo12345`) and pairs itself as `family`. Phone E
+   pairs as `elder` with the 6-digit code shown on Phone F. Confirm both show
+   "online."
+7. **⚠ Never reseed after pairing.** `POST /api/demo/reseed` wipes *every*
+   table: paired devices, caregiver logins and recorded reminder voices
+   included. Both phones would drop back to the pairing screen mid-demo. That
+   also means **don't tap "Reseed demo"** (Settings → Demo mode) **or "Reset and
+   reseed demo data"** (`/demo`) once the phones are paired. Speed changes and
+   the demo trigger buttons are safe.
+8. Turn on Do Not Disturb on both phones except for the Smriti Saathi
+   notification channel. Chargers plugged in (USB stays connected, which keeps
+   `adb reverse` alive). Screen brightness up.
 
 ## The 3 minutes
 
@@ -75,13 +81,9 @@ Android, no desk required."
 - Point at Phone F again: still confirmed within a couple of seconds, with no
   app ever in the foreground on Phone E. This is the headless
   notification-action path (`POST /api/answers`, idempotency-keyed).
-- **Do not demo "Baad mein" (snooze) today.** The backend now defines a
-  dedicated non-escalating `snoozed` answer state for it, but the currently
-  built APK still sends the old `declined` state for that button — tapping it
-  live would incorrectly fire a "declined" alert to Phone F a few seconds
-  later (quiet-hours and the 1×/60× speed aside, that alert path is fast).
-  Wait for the frontend fix (see `docs/CONTRACT_REVIEW.md` #1) before adding
-  it back to the script.
+- Optional: "Baad mein" on the notification is safe to show. It sends the
+  non-escalating `snoozed` state (no alert to Phone F), and the phone reminds
+  again about 10 minutes later.
 
 **2:00–2:40 — Distress, and the escalation ladder's first step**
 - On Phone E, during a check-in or at the big button, say **"madad karo"** (or
@@ -102,24 +104,24 @@ Android, no desk required."
 
 ## If something breaks on stage
 
-- **Phone E's SSE/clock looks frozen:** that's the tunnel-buffering issue
-  above if you ended up on a tunnel instead of the hotspot. Fall back to
-  polling: tap anything that triggers a `GET` (e.g. reopen the tab on Phone
-  F) — ordinary request/response calls were never affected, only the push
-  channel.
+- **A phone shows offline / its clock looks frozen:** the USB link or the
+  port reverse dropped. Reseat the cable, run `adb -s <serial> reverse tcp:3000
+  tcp:3000` again and check `adb -s <serial> reverse --list`. The app reconnects
+  by itself. Do **not** reseed to "fix" it (see step 7).
 - **"Le li" on the notification does nothing:** check Phone E has exact-alarm
   and notification permissions granted (first-run setup) and isn't in battery
   saver mode; this is item C/P1 in `ANDROID_MVP_PLAN.md` (Xiaomi/Realme/Vivo/
   Oppo "Autostart"). Recovery: open the app directly and answer there instead
   — same backend call, same idempotency key behavior, just not headless.
-- **Pairing code expired:** codes last 10 minutes; `POST /api/pair/start`
-  again from Phone F and re-enter on Phone E — takes under 20 seconds.
+- **Pairing code expired:** codes last 10 minutes. Run `POST /api/pair/start`
+  again from Phone F and re-enter the code on Phone E. Takes under 20 seconds.
 - **Whole thing is unresponsive:** switch to the pre-recorded backup demo
   video (`ANDROID_MVP_PLAN.md` §4.I) and narrate over it instead of debugging
   live.
 
 ## After
 
-`POST /api/demo/reseed` once judging ends if you plan to demo again
-immediately after for a different judge, so the escalation/alert state starts
-clean.
+Between judges, **don't reseed**: mark the demo's alerts as handled on Phone F
+and carry on, since the paired phones keep working. Reseed only if you have a
+spare minute to re-pair both phones afterwards (steps 4–6, in that order:
+reseed first, then pair).
